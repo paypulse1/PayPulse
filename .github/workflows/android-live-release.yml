@@ -92,10 +92,10 @@ jobs:
 
       - name: Prepare release signing key
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.PAYPULSE_LIVE_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PAYPULSE_LIVE_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.PAYPULSE_LIVE_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.PAYPULSE_LIVE_KEY_PASSWORD }}
         run: |
           test -n "$ANDROID_KEYSTORE_BASE64"
           test -n "$ANDROID_KEYSTORE_PASSWORD"
@@ -109,9 +109,9 @@ jobs:
         env:
           ANDROID_APPLICATION_ID: com.paypulse.live
           ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/app/release.keystore
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PAYPULSE_LIVE_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.PAYPULSE_LIVE_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.PAYPULSE_LIVE_KEY_PASSWORD }}
         run: |
           version="${GITHUB_REF_NAME#android-live-v}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
