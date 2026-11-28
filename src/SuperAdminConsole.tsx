@@ -703,7 +703,7 @@ export function SuperAdminConsole({
     )
     const link = document.createElement("a")
     link.href = url
-    link.download = `drpay-operations-${activePage}-${new Date().toISOString().slice(0, 10)}.csv`
+    link.download = `paypulse-operations-${activePage}-${new Date().toISOString().slice(0, 10)}.csv`
     link.click()
     URL.revokeObjectURL(url)
   }

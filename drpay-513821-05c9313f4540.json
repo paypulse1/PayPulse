@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "drpay-513821",
+  "private_key_id": "05c9313f4540e37ab8eda231c8c20edfda055087",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC9zuEtw/rXHs7R\noKFbo//mCeJjQuHsDplg1HIoGms5ANNL6PZ6KROH/eLXAIvG7CISxMSNJdA7nv0q\nUOeB1w06a8lb1G8h483jClOhF6xDAOSbLfgPxEgpqOyasE/XzOCoRN1saKWuEA+5\n297nJAQjg4O/r3AHO1vZKcXMvjbjY54vjBkREvabLt893Zm3dH9O5cQWh4J1zUU6\nosoy+FVZyOk3uaQBnH+kHw8aw1CHaju+eI+zSp7p45oQh+/s+jDX/kJNWvggkwjj\n5GNbdyWssibKKE0Ffkqcrc1HWHsiKtEbx//2dWu5cyNQag/Mv9uorYVRDQVmaFW9\ngyGVmCmVAgMBAAECggEAFUjeP9NoInh4ySbMrBSeIniS86jxNxdErt2T9u2jfs8a\nDWX7Qc6vuy0cI2+9vO8HkSLnRva/Ek3YEPHlTCOb/vmi/me6QKAlmziyERtbp2CH\nF48WRVpa8e+t/K4Z01bNDew5slRNLqbsGd5PRuHnOZOgEhOaf00c6yN/5ApOkxK2\nZ9h4RFBrDGTUaIVVSiD/RB7TQYgRpeNmf1duMxoVrNlJkCMDuIw4GpSlWRrRyues\nPf8xcVx1WzgyOn2kT2tUPPyUThn8RAIFXtGGAKZMWyHo2JhbU+rscrMbBJIEDQvC\nP0ZSjAtTNqdP3TDHdoeQ9u70xU9B5x7uF/Jrg3XZfwKBgQD5mOAAa+FIfeQyeNAF\nDpIieWOY7i6pYiVw92GKppLluRXCBQmZROa3Rt6wX2mBSJPMksZ5PDwCF5yBaIQU\nerAGeQ3bfElDf7W7dSh6V4ft3c2R1KzurCrdL1/me4hd6hKndUGRM/rtTeIlNl2B\nVLLBDbaUo6hLoML0kHu86HZCwwKBgQDCrV10ciZx9/osxCgIMv8TQUULlHLQ8FIb\nYRe1GB9Yr6aRzc5YuOReIjp04h12oz3fyF/5i5VfGeZwnfDkK5JzsmDdQFpxf3dZ\nEpojon/ZG99RICV3D1ADOczwXoyr6Hz5LY/ieIrPccz+SxKftmuUVRQ49z2Ev11E\nGAkCNIBsxwKBgE4KMYeQM3kh+5aYVZovKxviTnTDjA1j5YcDohji6i0viJEIWC72\n7xhA7WHCA0/r7GJbRfkkDzMsRL/leN6aWa08bkvA+XtEVAMPp59Q/OwvnJXLJGLf\nq+tKY7bByypqBHkdXWnUEdHetyWhcOz+GYHpErw4y2cSFcK35ihzmn5XAoGAE/e4\nODNlIhdvP5w3BvBEHXN6Y3+sbyXXJhvFVLvOq0gI67eSTKNaORWFrWtr3jlMJWHm\nBjB8964uZqqshJq7gMZxDQCGxlFuqmIwESuftWMYerezYAzgBhStopHwF8nW17AG\nrBH1GuXvQr3sgRky25oGYvlpA+6k4FEey20bJw0CgYEAqZUQ9N1fdbcggLwAG2TX\n/lW/ff+hoaeIkbW88/VNh9Fb525kNOQ91ECiS689Yoh3xS1k843FfnRxMXX+aERF\nTL06v3b+StPvD2f7pPLeVjb+3uCPZoFPIljqJBxKba3x1jNI3l8ryBMxkODbHTbF\n68YbO2yf0uUBMoQRHlSpcxY=\n-----END PRIVATE KEY-----\n",
+  "client_email": "drpay-683@drpay-513821.iam.gserviceaccount.com",
+  "client_id": "107865846546839025559",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/drpay-683%40drpay-513821.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}

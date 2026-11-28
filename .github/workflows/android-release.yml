@@ -1,4 +1,4 @@
-name: DRPAY Android release
+name: PayPulse Android release
 
 on:
   push:
@@ -114,7 +114,7 @@ jobs:
           ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/app/release.keystore
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           version="${GITHUB_REF_NAME#android-v}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -134,19 +134,23 @@ jobs:
       - name: Verify app bundle signature
         run: jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab
 
+      - name: Verify Google Cloud publishing configuration
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+        run: |
+          if [[ -z "$GCP_WORKLOAD_IDENTITY_PROVIDER" || -z "$GCP_SERVICE_ACCOUNT" ]]; then
+            echo "::error::Configure GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT repository variables to publish to Google Play."
+            exit 1
+          fi
+
       - name: Authenticate to Google Cloud with Workload Identity Federation
-        if: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
-      - name: Warn when Google Play publishing is not configured
-        if: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER == '' || vars.GCP_SERVICE_ACCOUNT == '' }}
-        run: echo "::warning::Google Play upload skipped; configure GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT repository variables."
-
       - name: Publish app bundle to Google Play internal testing
-        if: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
         env:
           ANDROID_VERSION_NAME: ${{ github.ref_name }}
         run: |
@@ -162,7 +166,7 @@ jobs:
       - name: Publish Android artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: DRPAY ${{ github.ref_name }}
+          name: PayPulse ${{ github.ref_name }}
           generate_release_notes: true
           files: |
             release/drpay.apk

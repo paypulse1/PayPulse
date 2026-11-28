@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "DRPAY Merchant API",
+    "title": "PayPulse Merchant API",
     "version": "1.0.0",
     "description": "Merchant-scoped wallet, payment-link, institution, and USDT deposit endpoints. API keys are environment-specific bearer tokens. Use the read scope for GET operations and payments:write to create payment links."
   },
@@ -105,7 +105,7 @@
       "get": {
         "tags": ["Wallet"],
         "summary": "Read floating wallet balance",
-        "description": "Returns the separate DRPAY-funded floating wallet. It is not the merchant's operational wallet balance.",
+        "description": "Returns the separate PayPulse-funded floating wallet. It is not the merchant's operational wallet balance.",
         "operationId": "getMerchantInternalWallet",
         "x-required-scopes": ["read"],
         "responses": {
@@ -127,7 +127,7 @@
       "post": {
         "tags": ["Payment links"],
         "summary": "Create a hosted payment link",
-        "description": "Creates a PHP QRPH collection and a DRPAY-hosted checkout. A successful response means the checkout was created, not that it was paid. On an ambiguous timeout, reconcile the original request before retrying.",
+        "description": "Creates a PHP QRPH collection and a PayPulse-hosted checkout. A successful response means the checkout was created, not that it was paid. On an ambiguous timeout, reconcile the original request before retrying.",
         "operationId": "createPaymentLink",
         "x-required-scopes": ["payments:write"],
         "parameters": [
@@ -317,7 +317,7 @@
       "MerchantBearerToken": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "DRPAY merchant API key",
+        "bearerFormat": "PayPulse merchant API key",
         "description": "Use a merchant API key created for the same environment as the server. API keys are shown once and must be kept server-side. Scope requirements are listed on each operation."
       }
     },

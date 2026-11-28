@@ -141,7 +141,7 @@ function getReceiptData(receipt: TransferReceiptData) {
 
 function receiptFileName(reference?: string) {
   const safeReference = (reference ?? "receipt").replace(/[^a-zA-Z0-9_-]/g, "_")
-  return `drpay-transfer-${safeReference || "receipt"}.png`
+  return `paypulse-transfer-${safeReference || "receipt"}.png`
 }
 
 async function shareReceiptBlob(blob: Blob, fileName: string) {

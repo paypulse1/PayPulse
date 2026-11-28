@@ -4152,7 +4152,7 @@ function MerchantProfileDetails({
           <dt>Wallet type</dt>
           <dd>
             {data.walletAccounting === "merchant_ledger"
-              ? "Merchant-specific DRPAY ledger"
+              ? "Merchant-specific PayPulse ledger"
               : data.walletAccounting === "provider_wallet"
                 ? "Pooled provider wallet"
                 : "Internal ledger"}
@@ -5510,7 +5510,7 @@ export default function App({ route }: { route: AppViewRoute }) {
       const url = URL.createObjectURL(blob)
       const link = document.createElement("a")
       link.href = url
-      link.download = `drpay-activity-${new Date().toISOString().slice(0, 10)}.csv`
+      link.download = `paypulse-activity-${new Date().toISOString().slice(0, 10)}.csv`
       link.click()
       URL.revokeObjectURL(url)
     } catch (exportError) {
