@@ -195,7 +195,10 @@ def publish_store_listing(
 
     commit_response = session.post(
         f"{edit_url}/{quote(edit_id, safe='')}:commit",
-        params={"changesInReviewBehavior": "ERROR_IF_IN_REVIEW"},
+        params={
+            "changesNotSentForReview": "true",
+            "changesInReviewBehavior": "ERROR_IF_IN_REVIEW",
+        },
         timeout=60,
     )
     if not commit_response.ok:
