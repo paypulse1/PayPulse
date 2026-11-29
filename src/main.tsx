@@ -6,6 +6,7 @@ import "./index.css"
 import "./paypulse-redesign.css"
 import "./paypulse-auth-redesign.css"
 import "./paypulse-notifications.css"
+import "./paypulse-android-redesign.css"
 import AppLoadingScreen from "./AppLoadingScreen"
 import {
   resolveAppLinkRoute,
@@ -19,6 +20,7 @@ const MarketingHome = lazy(() => import("./MarketingHome"))
 const MaintenanceScreen = lazy(() => import("./MaintenanceScreen"))
 
 const isNativePlatform = Capacitor.isNativePlatform()
+document.documentElement.classList.toggle("native-app", isNativePlatform)
 
 function RouteEntry({ route }: { route: AppRoute }) {
   if (route.type === "maintenance") return <MaintenanceScreen />
