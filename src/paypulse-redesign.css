@@ -551,3 +551,148 @@
 .app-stage .profile-shortcuts > .all-access-item:hover { padding-inline: 5px; border-color: #e8edf4; background: #f8faff; box-shadow: none; transform: none; }
 .app-stage .profile-shortcuts > .all-access-item:active { background: #eef3ff; }
 .app-stage .profile-sign-out { width: 100%; }
+
+/* Merchant Home follows the supplied Figma frame while keeping all live actions and data. */
+.app-stage .workspace-page-heading-home { display: none; }
+.app-stage .merchant-home-dashboard { min-width: 0; }
+.app-stage .merchant-home-welcome {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 2px 2px 20px;
+}
+.app-stage .merchant-home-welcome > div { min-width: 0; }
+.app-stage .merchant-home-welcome .eyebrow {
+  margin-bottom: 6px;
+  color: var(--link);
+  font-size: 10px;
+  letter-spacing: .12em;
+}
+.app-stage .merchant-home-welcome h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -.045em;
+}
+.app-stage .merchant-home-welcome p {
+  max-width: 250px;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.app-stage .merchant-home-date {
+  flex: 0 0 auto;
+  padding-top: 19px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.app-stage .merchant-home-dashboard .balance-card {
+  position: relative;
+  min-height: 174px;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(145deg, #10243f 0%, #173d73 100%);
+}
+.app-stage .merchant-home-dashboard .balance-card::after {
+  position: absolute;
+  z-index: -1;
+  width: 150px;
+  height: 150px;
+  right: -58px;
+  bottom: -72px;
+  border: 24px solid rgb(114 240 216 / 10%);
+  border-radius: 50%;
+  content: "";
+}
+.app-stage .merchant-home-dashboard .balance-value { font-size: 34px; }
+.app-stage .merchant-home-dashboard .quick-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+.app-stage .merchant-home-dashboard .quick-action {
+  min-height: 64px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(16 36 63 / 3%);
+}
+.app-stage .merchant-home-dashboard .quick-action-icon {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 11px;
+  background: #eaf0ff;
+}
+.app-stage .merchant-home-dashboard .quick-action strong {
+  font-size: 13px;
+  text-align: left;
+}
+.app-stage .merchant-money-movement {
+  overflow: hidden;
+  margin-top: 0;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+}
+.app-stage .merchant-money-movement > :is(.summary-card, .merchant-trend-card) {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-stage .merchant-money-movement > .summary-card { padding-bottom: 16px; }
+.app-stage .merchant-money-movement > .merchant-trend-card {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.app-stage .merchant-home-dashboard .merchant-trend-card .section-header .eyebrow {
+  display: none;
+}
+.app-stage .merchant-home-dashboard .merchant-trend-card .section-header h2 {
+  font-size: 14px;
+}
+.app-stage .merchant-home-dashboard .merchant-trend-live {
+  color: #16724a;
+  font-size: 10px;
+  font-weight: 800;
+}
+.app-stage .merchant-home-dashboard .merchant-trend-svg {
+  width: 100%;
+  height: 142px;
+}
+.app-stage .merchant-home-dashboard .merchant-trend-legend { margin-top: 10px; }
+.app-stage .merchant-home-dashboard .merchant-trend-updated { display: none; }
+.app-stage .merchant-home-dashboard .activity-section {
+  margin-top: 18px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+.app-stage .merchant-home-dashboard .activity-section .eyebrow { display: none; }
+.app-stage .merchant-home-dashboard .activity-section .transaction-row {
+  min-height: 74px;
+  padding: 13px 0;
+}
+
+@media (max-width: 380px) {
+  .app-stage .merchant-home-welcome { gap: 10px; }
+  .app-stage .merchant-home-date { max-width: 76px; text-align: right; white-space: normal; }
+  .app-stage .merchant-home-welcome h1 { font-size: 22px; }
+  .app-stage .merchant-home-dashboard .quick-action { padding-inline: 10px; gap: 8px; }
+  .app-stage .merchant-home-dashboard .quick-action-icon { width: 34px; height: 34px; flex-basis: 34px; }
+  .app-stage .merchant-home-dashboard .summary-card { padding-inline: 16px; }
+  .app-stage .merchant-home-dashboard .merchant-trend-card { padding-inline: 16px; }
+}

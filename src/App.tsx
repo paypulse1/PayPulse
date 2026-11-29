@@ -5798,7 +5798,11 @@ export default function App({ route }: { route: AppViewRoute }) {
           {!profileSection &&
             !allAccessPage &&
             walletSubscreen === "overview" && (
-              <header className="workspace-page-heading">
+              <header
+                className={`workspace-page-heading ${
+                  activeTab === "Home" ? "workspace-page-heading-home" : ""
+                }`.trim()}
+              >
                 <span className="eyebrow">
                   {data.paymentEnvironment === "production"
                     ? "LIVE WORKSPACE"

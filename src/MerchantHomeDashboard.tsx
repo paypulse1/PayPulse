@@ -32,9 +32,27 @@ export default function MerchantHomeDashboard({
   onTransaction: (transaction: Transaction) => void
 }) {
   const { balanceVisible, toggleBalanceVisibility } = useBalanceVisibility()
+  const today = new Intl.DateTimeFormat("en-PH", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(new Date())
 
   return (
-    <>
+    <div className="merchant-home-dashboard">
+      <header className="merchant-home-welcome">
+        <div>
+          <span className="eyebrow">
+            {data.paymentEnvironment === "production"
+              ? "LIVE WORKSPACE"
+              : "SANDBOX WORKSPACE"}
+          </span>
+          <h1>Good to see you</h1>
+          <p>Here is what is happening with your business today.</p>
+        </div>
+        <span className="merchant-home-date">{today}</span>
+      </header>
+
       <AvailableBalanceCard
         data={data}
         balanceVisible={balanceVisible}
@@ -68,33 +86,35 @@ export default function MerchantHomeDashboard({
         />
       </section>
 
-      <section className="summary-card">
-        <header className="section-header">
-          <div>
-            <span className="eyebrow">RECENT WALLET ACTIVITY</span>
-            <h2>Money Movement</h2>
+      <div className="merchant-money-movement">
+        <section className="summary-card">
+          <header className="section-header">
+            <div>
+              <span className="eyebrow">RECENT WALLET ACTIVITY</span>
+              <h2>Money Movement</h2>
+            </div>
+            <button type="button" className="period-button">
+              Latest 50 <ChevronDown size={14} />
+            </button>
+          </header>
+          <div className="summary-grid">
+            <div>
+              <span>Incoming payments</span>
+              <strong>{data.grossVolume}</strong>
+            </div>
+            <div>
+              <span>Completed payments</span>
+              <strong>{data.successfulPayments}</strong>
+            </div>
           </div>
-          <button type="button" className="period-button">
-            Latest 50 <ChevronDown size={14} />
-          </button>
-        </header>
-        <div className="summary-grid">
-          <div>
-            <span>Incoming payments</span>
-            <strong>{data.grossVolume}</strong>
+          <div className="average-row">
+            <span>Average completed payment</span>
+            <strong>{data.averageTransaction}</strong>
           </div>
-          <div>
-            <span>Completed payments</span>
-            <strong>{data.successfulPayments}</strong>
-          </div>
-        </div>
-        <div className="average-row">
-          <span>Average Completed Payment</span>
-          <strong>{data.averageTransaction}</strong>
-        </div>
-      </section>
+        </section>
 
-      <MerchantActivityChart refreshVersion={refreshVersion} />
+        <MerchantActivityChart refreshVersion={refreshVersion} />
+      </div>
 
       <section className="activity-section">
         <header className="section-header">
@@ -116,7 +136,7 @@ export default function MerchantHomeDashboard({
           ))}
         </div>
       </section>
-    </>
+    </div>
   )
 }
 
