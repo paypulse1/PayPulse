@@ -66,6 +66,7 @@ def publish_track_release(
 
     commit_response = session.post(
         f"{edit_url}/{quote(edit_id, safe='')}:commit",
+        params={"changesNotSentForReview": "true"},
         json={},
         timeout=60,
     )
