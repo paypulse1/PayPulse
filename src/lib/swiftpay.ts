@@ -18,6 +18,13 @@ export type Session = {
     | "auditor"
 }
 
+export type MerchantAccess = {
+  accessLevel: "restricted" | "full"
+  accountStatus: "pending" | "active"
+  kybStatus: "NOT_SUBMITTED" | KybProfile["status"]
+  reviewNotes: string | null
+}
+
 export function normalizeDocumentContentType(
   file: Pick<File, "name" | "type">,
 ): "application/pdf" | "image/jpeg" | "image/png" | "" {
@@ -1956,6 +1963,10 @@ export async function getMerchantDashboard(): Promise<DashboardData> {
       wallet.paymentEnvironment === "production" ? "production" : "sandbox",
     transactions,
   }
+}
+
+export async function getMerchantAccess(): Promise<MerchantAccess> {
+  return backendRequest("/v1/merchant/access")
 }
 
 export async function getMerchantDownline(): Promise<MerchantDownline> {

@@ -1,0 +1,203 @@
+/*
+ * Android theme aligned with the supplied PayPulse Figma preview:
+ * clean white surfaces, soft blue-gray canvas, deep navy balances, and
+ * confident blue actions with restrained teal status accents.
+ */
+.native-app {
+  --page: #f5f7fb;
+  --paper: #f5f7fb;
+  --surface: #fff;
+  --surface-soft: #f3f6fb;
+  --ink: #122541;
+  --muted: #748198;
+  --link: #2457eb;
+  --line: #e6ebf3;
+  --brand-navy: #102a50;
+  --brand-blue: #2457eb;
+  --accent: #16b89a;
+  --accent-strong: #2457eb;
+  --accent-soft: #eaf3ff;
+  --success: #12866e;
+  --success-soft: #e7f7f2;
+  --warning: #a76b16;
+  --warning-soft: #fff5df;
+  --danger: #c14949;
+  --danger-soft: #fff0ef;
+  --radius-card: 20px;
+  --radius-control: 13px;
+  --shadow-card: 0 5px 18px rgb(18 37 65 / 5%);
+}
+
+html.native-app,
+html.native-app body,
+html.native-app #root {
+  background: #f5f7fb;
+}
+
+.native-app .app-stage,
+.native-app .mobile-app,
+.native-app .app-scroll {
+  background: #f5f7fb;
+}
+
+.native-app .app-stage {
+  background-image: none;
+}
+
+.native-app .app-header {
+  background: rgb(255 255 255 / 97%);
+  box-shadow: 0 1px 0 rgb(18 37 65 / 3%);
+}
+
+.native-app .app-header-title { color: #122541; }
+
+.native-app .environment-switch[data-environment="production"] {
+  border-color: #bde8dc;
+  background: #e7f7f2;
+  color: #147d69;
+}
+
+.native-app .balance-card,
+.native-app .crypto-wallet-balance {
+  border: 0;
+  border-radius: 22px;
+  background: #102a50;
+  box-shadow: 0 12px 26px rgb(16 42 80 / 14%);
+}
+
+.native-app .balance-card::after,
+.native-app .crypto-wallet-balance::after {
+  opacity: .35;
+}
+
+.native-app :is(
+  .summary-card,
+  .merchant-trend-card,
+  .activity-section,
+  .profile-detail-hero,
+  .profile-kyb-summary,
+  .profile-card,
+  .transaction-detail-hero,
+  .transfer-methods-card,
+  .transfer-activity-section,
+  .wallet-card,
+  .settings-list,
+  .full-list,
+  .transfer-balance-panel,
+  .wallet-ledger-card,
+  .floating-balance-card
+) {
+  border-color: transparent;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgb(18 37 65 / 5%);
+}
+
+.native-app .quick-action-icon,
+.native-app .wallet-card-icon,
+.native-app .profile-detail-hero .profile-avatar {
+  border-color: transparent;
+  background: #edf3ff;
+  color: #2457eb;
+}
+
+.native-app :is(.button-primary, .sheet-submit) {
+  border-color: #2457eb;
+  border-radius: 13px;
+  background: #2457eb;
+  box-shadow: none;
+}
+
+.native-app :is(.button-primary, .sheet-submit):hover:not(:disabled) {
+  border-color: #1d49cc;
+  background: #1d49cc;
+  box-shadow: none;
+}
+
+.native-app :is(.button-secondary, .wallet-card-action) {
+  border-color: #e5eaf2;
+  border-radius: 13px;
+  background: #fff;
+  color: #2457eb;
+}
+
+.native-app .bottom-nav {
+  border-top: 0;
+  background: rgb(255 255 255 / 98%);
+  box-shadow: 0 -5px 20px rgb(18 37 65 / 5%);
+}
+
+.native-app .bottom-nav button.active:not(.pay-tab) {
+  background: #edf3ff;
+}
+
+.native-app .bottom-nav button.active:not(.pay-tab) > .nav-icon {
+  border-color: transparent;
+  background: transparent;
+}
+
+.native-app .bottom-nav .pay-tab > .nav-icon {
+  border-color: #fff;
+  background: #2457eb;
+  color: #fff;
+  box-shadow: 0 6px 16px rgb(36 87 235 / 22%);
+}
+
+.native-app .payment-sheet {
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  background: #fff;
+  box-shadow: 0 -14px 40px rgb(16 36 63 / 15%);
+}
+
+.native-app .payment-sheet :is(input, select, textarea),
+.native-app .activity-search,
+.native-app .wallet-date-filters input {
+  border-color: #e5eaf2;
+  border-radius: 12px;
+  background: #f7f9fc;
+}
+
+.native-app .payment-sheet :is(input, select, textarea):focus-visible {
+  border-color: #2457eb;
+  box-shadow: 0 0 0 3px rgb(36 87 235 / 13%);
+}
+
+.native-app .registration-document,
+.native-app .notification-inbox .notification-inbox-item,
+.native-app .merchant-verification-status,
+.native-app .merchant-verification-notes {
+  border-color: transparent;
+  background: #f3f6fb;
+}
+
+.native-app .notification-inbox .notification-inbox-item.is-unread {
+  background: #edf3ff;
+}
+
+.native-app .merchant-verification-card {
+  border-radius: 22px;
+  box-shadow: 0 12px 32px rgb(18 37 65 / 7%);
+}
+
+.native-app .merchant-verification-icon {
+  color: #2457eb;
+  background: #edf3ff;
+}
+
+.native-app .profile-account-badge {
+  border-color: transparent;
+  color: #147d69 !important;
+  background: #e7f7f2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .native-app *,
+  .native-app *::before,
+  .native-app *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

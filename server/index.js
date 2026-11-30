@@ -52,6 +52,8 @@ import {
 } from "./payment-documents.js"
 import {
   getBearerToken,
+  canUseRestrictedMerchantRoute,
+  classifyMerchantAccess,
   hasApiKeyPermission,
   isCustomerSession,
   isMerchantSession,
@@ -3436,8 +3438,13 @@ async function requireMerchant(req, res, next) {
     }
     const keyHash = createHash("sha256").update(bearerToken).digest("hex")
     const result = await pool.query(
-      `SELECT k.id, k.merchant_email, k.scopes, a.active
-       FROM merchant_api_keys k JOIN merchant_accounts a ON a.email = k.merchant_email
+      `SELECT k.id, k.merchant_email, k.scopes, a.active,
+              a.registration_pending,
+              (profile.merchant_email IS NOT NULL) AS has_kyb_profile,
+              profile.status AS kyb_status
+       FROM merchant_api_keys k
+       JOIN merchant_accounts a ON a.email = k.merchant_email
+       LEFT JOIN merchant_kyb_profiles profile ON profile.merchant_email = a.email
        WHERE k.key_hash = $1 AND k.revoked_at IS NULL`,
       [keyHash],
     )
@@ -3446,6 +3453,18 @@ async function requireMerchant(req, res, next) {
       return res
         .status(401)
         .json({ error: "The API key is invalid or revoked." })
+    if (
+      classifyMerchantAccess({
+        active: apiKey.active,
+        registrationPending: apiKey.registration_pending,
+        kybStatus: apiKey.kyb_status,
+        hasKybProfile: apiKey.has_kyb_profile,
+      }) !== "full"
+    ) {
+      return res.status(403).json({
+        error: "Merchant API access is unavailable until verification is approved.",
+      })
+    }
     if (req.method === "GET" && !apiKey.scopes.includes("read")) {
       return res
         .status(403)
@@ -3481,12 +3500,45 @@ async function requireMerchant(req, res, next) {
       .json({ error: "Your session has expired. Sign in again." })
   }
   const account = await pool.query(
-    "SELECT active FROM merchant_accounts WHERE email = $1",
+    `SELECT merchant.active, merchant.registration_pending,
+            profile.status AS kyb_status,
+            (profile.merchant_email IS NOT NULL) AS has_kyb_profile,
+            profile.review_notes
+     FROM merchant_accounts merchant
+     LEFT JOIN merchant_kyb_profiles profile
+       ON profile.merchant_email = merchant.email
+     WHERE merchant.email = $1`,
     [payload.sub],
   )
-  if (!account.rows[0]?.active)
+  const merchantAccount = account.rows[0]
+  const accessLevel = merchantAccount
+    ? classifyMerchantAccess({
+        active: merchantAccount.active,
+        registrationPending: merchantAccount.registration_pending,
+        kybStatus: merchantAccount.kyb_status,
+        hasKybProfile: merchantAccount.has_kyb_profile,
+      })
+    : "denied"
+  if (accessLevel === "denied")
     return res.status(401).json({ error: "This merchant account is disabled." })
   req.merchantEmail = payload.sub
+  req.merchantAccess = {
+    accessLevel,
+    accountStatus: merchantAccount.active ? "active" : "pending",
+    kybStatus: merchantAccount.kyb_status || "NOT_SUBMITTED",
+    reviewNotes: merchantAccount.review_notes || null,
+  }
+  if (
+    accessLevel === "restricted" &&
+    !canUseRestrictedMerchantRoute(
+      req.method,
+      new URL(req.originalUrl, "http://localhost").pathname,
+    )
+  ) {
+    return res.status(403).json({
+      error: "Complete merchant verification before using this feature.",
+    })
+  }
   return next()
 }
 
@@ -5784,7 +5836,8 @@ app.post("/v1/auth/device/otp/request", loginLimiter, async (req, res) => {
     })
   }
   const account = await pool.query(
-    "SELECT email FROM merchant_accounts WHERE email = $1 AND active = TRUE",
+    `SELECT email FROM merchant_accounts
+     WHERE email = $1 AND (active = TRUE OR registration_pending = TRUE)`,
     [email],
   )
   let challengeId = randomUUID()
@@ -5802,7 +5855,7 @@ app.post("/v1/auth/device/otp/request", loginLimiter, async (req, res) => {
       return res.set("Cache-Control", "no-store").json({
         challengeId,
         message:
-          "If this email belongs to an active merchant account, a verification code has been sent.",
+          "If this email belongs to a merchant account, a verification code has been sent.",
       })
     }
     const recentRequests = await pool.query(
@@ -5813,7 +5866,7 @@ app.post("/v1/auth/device/otp/request", loginLimiter, async (req, res) => {
       return res.set("Cache-Control", "no-store").json({
         challengeId,
         message:
-          "If this email belongs to an active merchant account, a verification code has been sent.",
+          "If this email belongs to a merchant account, a verification code has been sent.",
       })
     }
     const code = String(randomInt(100_000, 1_000_000))
@@ -5846,7 +5899,7 @@ app.post("/v1/auth/device/otp/request", loginLimiter, async (req, res) => {
   return res.set("Cache-Control", "no-store").json({
     challengeId,
     message:
-      "If this email belongs to an active merchant account, a verification code has been sent.",
+      "If this email belongs to a merchant account, a verification code has been sent.",
   })
 })
 
@@ -5875,7 +5928,8 @@ app.post("/v1/auth/device/otp/verify", loginLimiter, async (req, res) => {
     await client.query("BEGIN")
     const challenge = await client.query(
       `SELECT o.code_hash FROM merchant_email_otps o
-       JOIN merchant_accounts a ON a.email = o.email AND a.active = TRUE
+       JOIN merchant_accounts a ON a.email = o.email
+         AND (a.active = TRUE OR a.registration_pending = TRUE)
        WHERE o.id = $1 AND o.email = $2 AND o.device_token_hash = $3
          AND o.consumed_at IS NULL AND o.expires_at > NOW() AND o.attempts < 5
        FOR UPDATE`,
@@ -5989,7 +6043,8 @@ app.post("/v1/auth/device/pin", loginLimiter, async (req, res) => {
     `SELECT s.pin_salt, s.pin_hash FROM merchant_accounts a
      LEFT JOIN merchant_devices d ON d.email = a.email AND d.device_token_hash = $2
      JOIN merchant_security s ON s.email = a.email
-     WHERE a.email = $1 AND a.active = TRUE
+     WHERE a.email = $1
+       AND (a.active = TRUE OR a.registration_pending = TRUE)
        AND ($3::boolean = TRUE OR d.device_token_hash IS NOT NULL)`,
     [email, deviceTokenHash(deviceToken), hasProviderStepUp],
   )
@@ -9549,6 +9604,10 @@ app.get(
 )
 
 app.use("/v1", requireMerchant)
+
+app.get("/v1/merchant/access", (req, res) =>
+  res.set("Cache-Control", "no-store").json(req.merchantAccess),
+)
 
 function requireInteractiveMerchantSession(req, res, next) {
   if (req.apiKey) return res.status(403).json({

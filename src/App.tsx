@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react"
 import { Capacitor } from "@capacitor/core"
+import "./merchant-verification.css"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Browser } from "@capacitor/browser"
 import { PushNotifications } from "@capacitor/push-notifications"
@@ -95,6 +96,7 @@ import {
   removePushDevice,
   resetPaymentLinkIdempotencyKey,
   SESSION_EXPIRED_EVENT,
+  getMerchantAccess,
   setMerchantPin,
   setPaymentEnvironment,
   type CollectionRefundDetails,
@@ -107,6 +109,7 @@ import {
   type MerchantUsdtWithdrawalConfig,
   type UsdtWithdrawalRequest,
   type MerchantSecurityStatus,
+  type MerchantAccess,
   type CurrencyQuote,
   type Institution,
   type PaymentInstitution,
@@ -4864,6 +4867,8 @@ export default function App({ route }: { route: AppViewRoute }) {
   const [data, setData] = useState<DashboardData | null>(null)
   const [securityStatus, setSecurityStatus] =
     useState<MerchantSecurityStatus | null>(null)
+  const [merchantAccess, setMerchantAccess] =
+    useState<MerchantAccess | null>(null)
   const [activeTab, setActiveTab] = useState<AppTab>("Home")
   const [walletSubscreen, setWalletSubscreen] =
     useState<"overview" | "usdt" | "unsettled-balance">("overview")
@@ -5092,6 +5097,9 @@ export default function App({ route }: { route: AppViewRoute }) {
     biometricOfferPendingRef.current = true
     setBiometricOfferEmail("")
     setBiometricError("")
+    setMerchantAccess(null)
+    setData(null)
+    setSecurityStatus(null)
     setSession(nextSession)
   }
 
@@ -5170,6 +5178,7 @@ export default function App({ route }: { route: AppViewRoute }) {
       !session ||
       session.role !== "merchant" ||
       !isDashboard ||
+      merchantAccess?.accessLevel !== "full" ||
       !supportsBiometricLogin()
     ) {
       setBiometricAvailable(false)
@@ -5211,12 +5220,39 @@ export default function App({ route }: { route: AppViewRoute }) {
     return () => {
       active = false
     }
-  }, [session?.email, session?.role, isDashboard])
+  }, [session?.email, session?.role, isDashboard, merchantAccess?.accessLevel])
 
   async function loadDashboard() {
     if (!session) return
     setLoading(true)
     setError("")
+    if (session.role === "merchant") {
+      try {
+        const access = await getMerchantAccess()
+        setMerchantAccess(access)
+        if (access.accessLevel === "restricted") {
+          setData(null)
+          setSecurityStatus(null)
+          setLoading(false)
+          return
+        }
+      } catch (accessError) {
+        setData(null)
+        setSecurityStatus(null)
+        setError(
+          accessError instanceof Error
+            ? accessError.message
+            : "Merchant access status could not be loaded.",
+        )
+        if (accessError instanceof ApiError && accessError.status === 401) {
+          setSession(null)
+        }
+        setLoading(false)
+        return
+      }
+    } else {
+      setMerchantAccess(null)
+    }
     const [dashboardResult, securityResult] = await Promise.allSettled([
       getMerchantDashboard(),
       getMerchantSecurityStatus(),
@@ -5262,7 +5298,12 @@ export default function App({ route }: { route: AppViewRoute }) {
   }, [session, isDashboard])
 
   useEffect(() => {
-    if (!session || session.role !== "merchant" || !isDashboard) {
+    if (
+      !session ||
+      session.role !== "merchant" ||
+      !isDashboard ||
+      merchantAccess?.accessLevel !== "full"
+    ) {
       setUnreadNotificationCount(0)
       return
     }
@@ -5292,10 +5333,15 @@ export default function App({ route }: { route: AppViewRoute }) {
       window.clearInterval(pollId)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
     }
-  }, [session, isDashboard])
+  }, [session, isDashboard, merchantAccess?.accessLevel])
 
   useEffect(() => {
-    if (!session || !isDashboard || Capacitor.getPlatform() !== "android") {
+    if (
+      !session ||
+      !isDashboard ||
+      Capacitor.getPlatform() !== "android" ||
+      (session.role === "merchant" && merchantAccess?.accessLevel !== "full")
+    ) {
       if (Capacitor.getPlatform() !== "android") {
         setPushPermission("unavailable")
         setPushRegistrationState("idle")
@@ -5374,7 +5420,12 @@ export default function App({ route }: { route: AppViewRoute }) {
       active = false
       for (const listener of listeners) void listener.remove()
     }
-  }, [session?.email, isDashboard, enablePushNotifications])
+  }, [
+    session?.email,
+    isDashboard,
+    enablePushNotifications,
+    merchantAccess?.accessLevel,
+  ])
 
   async function signOut(): Promise<void> {
     const cleanupTasks: Promise<unknown>[] = []
@@ -5406,6 +5457,7 @@ export default function App({ route }: { route: AppViewRoute }) {
     setSession(null)
     setData(null)
     setSecurityStatus(null)
+    setMerchantAccess(null)
     setBiometricOfferEmail("")
     setBiometricError("")
     biometricOfferPendingRef.current = false
@@ -5642,6 +5694,70 @@ export default function App({ route }: { route: AppViewRoute }) {
     return (
       <>
         <MerchantSignIn onAuthenticated={handleMerchantAuthenticated} />
+        {updateAvailable && (
+          <UpdateAvailablePrompt
+            {...updateAvailable}
+            onDismiss={dismissUpdatePrompt}
+          />
+        )}
+      </>
+    )
+  }
+
+  if (
+    session.role === "merchant" &&
+    merchantAccess?.accessLevel === "restricted"
+  ) {
+    return (
+      <>
+        <main className="merchant-verification-portal">
+          <div className="merchant-verification-card">
+            <span className="merchant-verification-icon">
+              <ShieldCheck size={26} />
+            </span>
+            <p className="eyebrow">MERCHANT VERIFICATION</p>
+            <h1>Complete your business verification</h1>
+            <p>
+              Your merchant workspace is limited while PayPulse reviews your
+              application. Payments, transfers, withdrawals, and API access
+              become available after KYB approval and account activation.
+            </p>
+            <div className="merchant-verification-status">
+              <span>Application status</span>
+              <strong>
+                {merchantAccess.kybStatus === "APPROVED" &&
+                merchantAccess.accountStatus === "pending"
+                  ? "Approved · awaiting activation"
+                  : merchantAccess.kybStatus.replace(/_/g, " ")}
+              </strong>
+            </div>
+            {merchantAccess.reviewNotes && (
+              <div className="merchant-verification-notes">
+                <strong>Review notes</strong>
+                <p>{merchantAccess.reviewNotes}</p>
+              </div>
+            )}
+            <KybSetupPanel refreshVersion={refreshVersion} />
+            <a
+              className="merchant-verification-support"
+              href={`mailto:${supportEmail}?subject=${encodeURIComponent("Merchant verification status")}`}
+            >
+              Need help? Contact {supportEmail}
+            </a>
+            <div className="merchant-verification-actions">
+              <Button
+                variant="secondary"
+                disabled={loading}
+                onClick={() => void loadDashboard()}
+              >
+                {loading ? "Checking status…" : "Recheck access"}
+              </Button>
+              <Button variant="quiet" onClick={signOut}>
+                Sign out
+              </Button>
+            </div>
+          </div>
+        </main>
         {updateAvailable && (
           <UpdateAvailablePrompt
             {...updateAvailable}

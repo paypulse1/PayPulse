@@ -135,13 +135,15 @@ function RegistrationComplete({
       />
       <p>
         Your application and documents have been submitted for manual PayPulse
-        review. We will email <strong>{email}</strong> when there is an update.
+        review. Sign in now to view your verification status and respond to
+        review requests. We will email <strong>{email}</strong> when there is
+        an update.
       </p>
       <div className="registration-review-note">
         <ShieldCheck size={17} />
         <span>
           <strong>Access approval</strong>
-          <small>Sign in after you receive the access-ready email.</small>
+          <small>Full merchant features unlock after approval and activation.</small>
         </span>
       </div>
       <Button
