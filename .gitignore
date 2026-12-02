@@ -15,6 +15,7 @@ logs/
 *.jks
 *.keystore
 .github/*firebase-adminsdk*.json
+drpay-*.json
 .claude-replay.*
 .tmp-*
 /.figma/design-context/
