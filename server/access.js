@@ -8,6 +8,31 @@ const apiKeyReadPaths = new Set([
   "/payment-institutions",
 ])
 
+const restrictedMerchantRoutes = new Set([
+  "GET /v1/merchant/access",
+  "GET /v1/kyb",
+  "PUT /v1/kyb",
+  "POST /v1/kyb/sumsub/access-token",
+  "POST /v1/kyb/documents/presign",
+  "POST /v1/kyb/documents/complete",
+])
+
+export function classifyMerchantAccess({
+  active,
+  registrationPending,
+  kybStatus,
+  hasKybProfile,
+}) {
+  if (registrationPending) return "restricted"
+  if (!active) return "denied"
+  if (hasKybProfile && kybStatus !== "APPROVED") return "restricted"
+  return "full"
+}
+
+export function canUseRestrictedMerchantRoute(method, path) {
+  return restrictedMerchantRoutes.has(`${method} ${path}`)
+}
+
 export function getBearerToken(authorizationHeader) {
   if (typeof authorizationHeader !== "string") return null
   const match = /^Bearer\s+(.+)$/i.exec(authorizationHeader.trim())

@@ -1,5 +1,154 @@
 import { expect, test } from "@playwright/test"
 
+const MARKETING_PATH = "/marketing"
+const BACKEND_UNAVAILABLE_MESSAGE =
+  /not connected to a (merchant|customer) backend/i
+
+test("UI verification opens /marketing and renders the homepage, not the backend-unavailable screen", async ({
+  page,
+}) => {
+  const response = await page.goto(MARKETING_PATH)
+  expect(response?.ok()).toBe(true)
+  await expect(page).toHaveURL(new RegExp(`${MARKETING_PATH}/?$`))
+
+  await expect(page.locator(".drpay-home")).toBeVisible()
+  await expect(page.getByRole("banner")).toBeVisible()
+  await expect(page.getByRole("main")).toBeVisible()
+  await expect(page.getByRole("contentinfo")).toBeVisible()
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Payments, made clearer." }),
+  ).toBeVisible()
+  await expect(page.getByText(BACKEND_UNAVAILABLE_MESSAGE)).toHaveCount(0)
+
+  const heroPhoto = page.locator(".drpay-home main img").first()
+  await expect
+    .poll(() =>
+      heroPhoto.evaluate(
+        (image) =>
+          image instanceof HTMLImageElement &&
+          image.complete &&
+          image.naturalWidth > 0,
+      ),
+    )
+    .toBe(true)
+})
+
+test.describe("marketing homepage at a mobile viewport", () => {
+  test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" })
+
+  test("supports keyboard disclosure, skip navigation, and short-screen access", async ({ page }) => {
+    await page.goto(MARKETING_PATH)
+    const skipLink = page.getByRole("link", { name: "Skip to main content" })
+    await expect(skipLink).toBeAttached()
+    await page.keyboard.press("Tab")
+    await expect(skipLink).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(page.getByRole("main")).toBeFocused()
+
+    await page.goto(MARKETING_PATH)
+    const navigation = page.getByRole("navigation", { name: "Main navigation" })
+    const toggle = navigation.locator('button[aria-controls="drpay-nav-panel"]')
+    const panel = page.locator("#drpay-nav-panel")
+    await toggle.focus()
+    await page.keyboard.press("Enter")
+    await page.keyboard.press("Tab")
+    await expect(panel.getByRole("link").first()).toBeFocused()
+    for (const target of [toggle, ...await panel.getByRole("link").all()]) {
+      const bounds = await target.boundingBox()
+      expect(bounds?.height).toBeGreaterThanOrEqual(44)
+      expect(bounds?.width).toBeGreaterThanOrEqual(44)
+    }
+    await panel.getByRole("link", { name: "Getting started" }).click()
+    await expect(page.getByRole("heading", { name: "A considered start. A clearer day." })).toBeFocused()
+    await expect(panel).toBeHidden()
+
+    await toggle.focus()
+    await toggle.click()
+    await panel.getByRole("link").last().focus()
+    await page.keyboard.press("Tab")
+    await expect(panel).toBeHidden()
+
+    await page.setViewportSize({ width: 667, height: 320 })
+    await toggle.click()
+    await expect(panel).toBeVisible()
+    const bounds = await panel.boundingBox()
+    expect((bounds?.y ?? 0) + (bounds?.height ?? 0)).toBeLessThanOrEqual(320)
+    await expect.poll(() => panel.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+    const download = panel.getByRole("link", { name: "Download app" })
+    await download.focus()
+    await expect(download).toBeInViewport()
+    await page.keyboard.press("Escape")
+    await expect(toggle).toBeFocused()
+    await expect(panel).toBeHidden()
+
+    await toggle.click()
+    await page.setViewportSize({ width: 1200, height: 800 })
+    await expect(panel).toHaveAttribute("data-open", "false")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(panel).toBeHidden()
+  })
+
+  test("renders the homepage and supports the mobile navigation menu", async ({ page }) => {
+    await page.goto(MARKETING_PATH)
+    await expect(page).toHaveURL(new RegExp(`${MARKETING_PATH}/?$`))
+    await expect(page.locator(".drpay-home")).toBeVisible()
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Payments, made clearer." }),
+    ).toBeInViewport()
+    await expect(page.getByRole("main")).toBeVisible()
+    await expect(page.getByRole("contentinfo")).toBeVisible()
+    await expect(page.getByText(BACKEND_UNAVAILABLE_MESSAGE)).toHaveCount(0)
+    await expect
+      .poll(() =>
+        page.locator(".drpay-home main img").first().evaluate(
+          (image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0,
+        ),
+      )
+      .toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+      .toBe(true)
+
+    const navigation = page.getByRole("navigation", { name: "Main navigation" })
+    const toggle = navigation.getByRole("button", { name: "Open menu" })
+    const panel = page.locator("#drpay-nav-panel")
+    await expect(toggle).toBeInViewport()
+    await expect(toggle).toHaveAttribute("aria-controls", "drpay-nav-panel")
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await expect(panel).toBeHidden()
+
+    await toggle.click()
+    const closeToggle = navigation.getByRole("button", { name: "Close menu" })
+    await expect(closeToggle).toHaveAttribute("aria-expanded", "true")
+    await expect(panel).toBeVisible()
+    for (const link of await panel.getByRole("link").all()) {
+      await expect(link).toBeInViewport()
+    }
+    await expect(panel.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", /\/login/)
+    await expect(panel.getByRole("link", { name: "Download app" })).toBeVisible()
+
+    await panel.getByRole("link", { name: "Getting started" }).focus()
+    await page.keyboard.press("Escape")
+    await expect(panel).toBeHidden()
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await expect(toggle).toBeFocused()
+
+    await toggle.click()
+    await closeToggle.click()
+    await expect(panel).toBeHidden()
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+
+    await toggle.click()
+    await panel.getByRole("link", { name: "Getting started" }).click()
+    await expect(panel).toBeHidden()
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await expect(page).toHaveURL(/\/marketing#how$/)
+    await expect(
+      page.getByRole("heading", { name: "A considered start. A clearer day." }),
+    ).toBeInViewport()
+  })
+})
+
 test("marketing homepage presents the PayPulse transfer flow", async ({
   page,
 }) => {

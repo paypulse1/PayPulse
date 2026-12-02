@@ -1,7 +1,7 @@
 services:
   - type: web
     name: drpay-api
-    repo: https://github.com/drltechgroup202/drpay-merchant
+    repo: https://github.com/paypulse1/PayPulse
     branch: main
     runtime: node
     plan: starter
@@ -44,6 +44,8 @@ services:
         sync: false
       - key: DRPAY_GOOGLE_CLIENT_ID
         sync: false
+      - key: DRPAY_GOOGLE_SIGN_IN_ENABLED
+        value: "true"
       - key: DRPAY_TELEGRAM_LOGIN_CLIENT_ID
         sync: false
       - key: DRPAY_PASSKEY_RP_ID
@@ -57,6 +59,26 @@ services:
       - key: FCM_SERVICE_ACCOUNT_EMAIL
         sync: false
       - key: FCM_SERVICE_ACCOUNT_PRIVATE_KEY
+        sync: false
+      - key: FCM_PUBLIC_PROJECT_ID
+        value: drpay-merchant
+      - key: FCM_PUBLIC_SERVICE_ACCOUNT_EMAIL
+        value: firebase-adminsdk-fbsvc@drpay-merchant.iam.gserviceaccount.com
+      - key: FCM_PUBLIC_SERVICE_ACCOUNT_PRIVATE_KEY
+        sync: false
+      - key: FCM_LIVE_PROJECT_ID
+        value: pulsepay-b2e95
+      - key: FCM_LIVE_SERVICE_ACCOUNT_EMAIL
+        value: firebase-adminsdk-fbsvc@pulsepay-b2e95.iam.gserviceaccount.com
+      - key: FCM_LIVE_SERVICE_ACCOUNT_PRIVATE_KEY
+        sync: false
+      - key: SUMSUB_APP_TOKEN
+        sync: false
+      - key: SUMSUB_SECRET_KEY
+        sync: false
+      - key: SUMSUB_KYB_LEVEL_NAME
+        sync: false
+      - key: SUMSUB_WEBHOOK_SECRET
         sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
@@ -80,9 +102,11 @@ services:
         sync: false
       - key: TRON_USDT_NETWORK
         value: disabled
+  # Existing Render service ID: srv-dc0c0lon74is73b4cb7g
   - type: web
     name: drpay-live-api
-    branch: Production
+    repo: https://github.com/paypulse1/PayPulse
+    branch: production
     runtime: node
     plan: starter
     region: oregon
@@ -124,6 +148,8 @@ services:
         sync: false
       - key: DRPAY_GOOGLE_CLIENT_ID
         sync: false
+      - key: DRPAY_GOOGLE_SIGN_IN_ENABLED
+        value: "true"
       - key: DRPAY_TELEGRAM_LOGIN_CLIENT_ID
         sync: false
       - key: DRPAY_PASSKEY_RP_ID
@@ -137,6 +163,26 @@ services:
       - key: FCM_SERVICE_ACCOUNT_EMAIL
         sync: false
       - key: FCM_SERVICE_ACCOUNT_PRIVATE_KEY
+        sync: false
+      - key: FCM_PUBLIC_PROJECT_ID
+        value: drpay-merchant
+      - key: FCM_PUBLIC_SERVICE_ACCOUNT_EMAIL
+        value: firebase-adminsdk-fbsvc@drpay-merchant.iam.gserviceaccount.com
+      - key: FCM_PUBLIC_SERVICE_ACCOUNT_PRIVATE_KEY
+        sync: false
+      - key: FCM_LIVE_PROJECT_ID
+        value: pulsepay-b2e95
+      - key: FCM_LIVE_SERVICE_ACCOUNT_EMAIL
+        value: firebase-adminsdk-fbsvc@pulsepay-b2e95.iam.gserviceaccount.com
+      - key: FCM_LIVE_SERVICE_ACCOUNT_PRIVATE_KEY
+        sync: false
+      - key: SUMSUB_APP_TOKEN
+        sync: false
+      - key: SUMSUB_SECRET_KEY
+        sync: false
+      - key: SUMSUB_KYB_LEVEL_NAME
+        sync: false
+      - key: SUMSUB_WEBHOOK_SECRET
         sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
@@ -169,9 +215,17 @@ services:
   # Existing Render service ID: srv-dbv0r9t6e07s73acimn0
   - type: web
     name: drpay-web
-    branch: Production
+    repo: https://github.com/paypulse1/PayPulse
+    branch: production
     runtime: static
-    buildCommand: node scripts/download-latest-apk.mjs && corepack enable && corepack prepare pnpm@10.34.3 --activate && pnpm install --frozen-lockfile && pnpm typecheck && pnpm build
+    buildCommand: >-
+      node scripts/download-latest-apk.mjs &&
+      node scripts/download-latest-apk.mjs public/drpay-live.apk &&
+      corepack enable &&
+      corepack prepare pnpm@10.34.3 --activate &&
+      pnpm install --frozen-lockfile &&
+      pnpm typecheck &&
+      pnpm build
     staticPublishPath: dist
     domains:
       - paypulse.live
@@ -182,7 +236,7 @@ services:
       - key: DRPAY_GITHUB_RELEASE_TOKEN
         sync: false
       - key: DRPAY_GITHUB_RELEASE_REPOSITORY
-        value: drltechgroup202/drpay-merchant
+        value: paypulse1/PayPulse
       - key: VITE_DRPAY_BACKEND_URL
         value: https://api.paypulse.live
       - key: VITE_DRPAY_MERCHANT_SIGNIN_URL
@@ -230,7 +284,7 @@ services:
         destination: /index.html
   - type: web
     name: drpay-sandbox-web
-    repo: https://github.com/drltechgroup202/drpay-merchant
+    repo: https://github.com/paypulse1/PayPulse
     branch: main
     runtime: static
     buildCommand: corepack enable && corepack prepare pnpm@10.34.3 --activate && pnpm install --frozen-lockfile && pnpm typecheck && pnpm build

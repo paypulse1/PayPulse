@@ -14,6 +14,7 @@ export const APP_ROUTES = {
     "https://paypulse.live/login",
   androidAppListing:
     "https://play.google.com/store/apps/details?id=ph.drpays.merchant.public&pcampaignid=web_share",
+  androidLiveApk: "/drpay-live.apk",
   capabilities: "#capabilities",
   workflow: "#workflow",
   security: "#security",
@@ -169,6 +170,25 @@ export function resolveAppRoute(
   }
 
   return resolveAppContentRoute(location, isNativePlatform)
+}
+
+export function resolveAppLinkRoute(url: string): AppRoute | null {
+  let link: URL
+  try {
+    link = new URL(url)
+  } catch {
+    return null
+  }
+
+  if (
+    link.protocol !== "https:" ||
+    link.hostname.toLowerCase() !== "paypulse.live" ||
+    link.port !== ""
+  ) {
+    return null
+  }
+
+  return resolveAppRoute(link, true)
 }
 
 export function resolveAppContentRoute(

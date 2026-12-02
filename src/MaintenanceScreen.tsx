@@ -77,7 +77,7 @@ export default function MaintenanceScreen() {
             Try again
           </button>
           <a
-            href="mailto:support@drpay.ph"
+            href="mailto:support@paypulse.live"
             className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-[#e1e8f1] bg-white px-5 text-sm font-bold text-[#142944] no-underline transition-colors hover:bg-[#f8fafc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2257a5]"
           >
             <Mail aria-hidden="true" size={16} />

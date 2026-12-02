@@ -5,13 +5,14 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
+import google.auth
 from google.auth.transport.requests import AuthorizedSession
-from google.oauth2.service_account import Credentials
 
 
 PACKAGE_NAME = os.environ.get("ANDROID_APPLICATION_ID", "com.paypulse.merchant")
 SUPPORTED_PACKAGE_NAMES = {
     "com.paypulse.merchant",
+    "com.paypulse.live",
     "ph.drpays.merchant.public",
 }
 TRACK = "internal"
@@ -65,6 +66,7 @@ def publish_track_release(
 
     commit_response = session.post(
         f"{edit_url}/{quote(edit_id, safe='')}:commit",
+        params={"changesNotSentForReview": "true"},
         json={},
         timeout=60,
     )
@@ -193,7 +195,10 @@ def publish_store_listing(
 
     commit_response = session.post(
         f"{edit_url}/{quote(edit_id, safe='')}:commit",
-        params={"changesInReviewBehavior": "ERROR_IF_IN_REVIEW"},
+        params={
+            "changesNotSentForReview": "true",
+            "changesInReviewBehavior": "ERROR_IF_IN_REVIEW",
+        },
         timeout=60,
     )
     if not commit_response.ok:
@@ -229,30 +234,26 @@ def main() -> None:
     if updating_listing:
         localized_listings = load_store_listings()
 
-    service_account_json = os.environ.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON")
-    if not service_account_json:
-        raise RuntimeError("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not configured")
-
     if checking_production or updating_listing or publishing_closed_test:
         version_name = ""
     elif promoting_existing_release:
-        version_prefix = (
-            "android-public-prod-v"
-            if PACKAGE_NAME == "ph.drpays.merchant.public"
-            else "android-prod-v"
-        )
+        if PACKAGE_NAME == "ph.drpays.merchant.public":
+            version_prefix = "android-public-prod-v"
+        elif PACKAGE_NAME == "com.paypulse.live":
+            version_prefix = "android-live-prod-v"
+        else:
+            version_prefix = "android-prod-v"
         version_name, version_code = parse_version(sys.argv[2], version_prefix)
     else:
         version_name = os.environ.get("ANDROID_VERSION_NAME", "")
-        for prefix in ("android-public-v", "android-v"):
+        for prefix in ("android-public-v", "android-live-v", "android-v"):
             if version_name.startswith(prefix):
                 version_name = version_name.removeprefix(prefix)
                 break
         if not version_name:
             raise RuntimeError("ANDROID_VERSION_NAME must contain the release version")
 
-    credentials = Credentials.from_service_account_info(
-        json.loads(service_account_json),
+    credentials, _ = google.auth.default(
         scopes=["https://www.googleapis.com/auth/androidpublisher"],
     )
     session = AuthorizedSession(credentials)

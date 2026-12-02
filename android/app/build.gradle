@@ -1,10 +1,16 @@
 apply plugin: 'com.android.application'
 
+def appLinksPathPrefix =
+    System.getenv("ANDROID_APPLICATION_ID") == "com.paypulse.live"
+        ? "/"
+        : "/__app_links_disabled__"
+
 android {
     namespace = "com.paypulse.merchant"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId System.getenv("ANDROID_APPLICATION_ID") ?: "com.paypulse.merchant"
+        manifestPlaceholders = [appLinksPathPrefix: appLinksPathPrefix]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode = Integer.parseInt(System.getenv("ANDROID_VERSION_CODE") ?: "1")

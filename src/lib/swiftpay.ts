@@ -18,6 +18,13 @@ export type Session = {
     | "auditor"
 }
 
+export type MerchantAccess = {
+  accessLevel: "restricted" | "full"
+  accountStatus: "pending" | "active"
+  kybStatus: "NOT_SUBMITTED" | KybProfile["status"]
+  reviewNotes: string | null
+}
+
 export function normalizeDocumentContentType(
   file: Pick<File, "name" | "type">,
 ): "application/pdf" | "image/jpeg" | "image/png" | "" {
@@ -694,7 +701,7 @@ function cacheCollectionInstitution(
 const defaultApiBaseUrl = import.meta.env.VITE_DRPAY_BACKEND_URL || ""
 const liveApiBaseUrl =
   import.meta.env.VITE_DRPAY_LIVE_BACKEND_URL ||
-  "https://drpay-live-api.onrender.com"
+  "https://api.paypulse.live"
 const configuredLiveApiBaseUrl = import.meta.env.VITE_DRPAY_LIVE_BACKEND_URL || ""
 const configuredSandboxApiBaseUrl =
   import.meta.env.VITE_DRPAY_SANDBOX_BACKEND_URL || ""
@@ -1956,6 +1963,10 @@ export async function getMerchantDashboard(): Promise<DashboardData> {
       wallet.paymentEnvironment === "production" ? "production" : "sandbox",
     transactions,
   }
+}
+
+export async function getMerchantAccess(): Promise<MerchantAccess> {
+  return backendRequest("/v1/merchant/access")
 }
 
 export async function getMerchantDownline(): Promise<MerchantDownline> {

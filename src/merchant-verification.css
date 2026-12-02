@@ -1,0 +1,107 @@
+.merchant-verification-portal {
+  min-height: 100dvh;
+  padding: max(28px, env(safe-area-inset-top)) 18px
+    max(28px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse at 12% 2%, rgb(36 87 235 / 9%), transparent 34%),
+    #f4f7fc;
+}
+
+.merchant-verification-card {
+  width: min(100%, 700px);
+  margin: 0 auto;
+  padding: clamp(20px, 5vw, 32px);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 14px 36px rgb(18 37 65 / 8%);
+}
+
+.merchant-verification-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 20px;
+  place-items: center;
+  border-radius: 17px;
+  color: #2457eb;
+  background: #eef3ff;
+}
+
+.merchant-verification-card > .eyebrow {
+  margin: 0 0 8px;
+  color: #66748b;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .1em;
+}
+
+.merchant-verification-card h1 {
+  margin: 0;
+  color: #17243b;
+  font-size: clamp(24px, 7vw, 32px);
+  line-height: 1.15;
+}
+
+.merchant-verification-card > p:not(.eyebrow) {
+  margin: 12px 0 20px;
+  color: #627087;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.merchant-verification-status,
+.merchant-verification-notes {
+  margin-bottom: 18px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: #f5f7fb;
+}
+
+.merchant-verification-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #66748b;
+  font-size: 13px;
+}
+
+.merchant-verification-status strong {
+  color: #17243b;
+  text-align: right;
+  text-transform: capitalize;
+}
+
+.merchant-verification-notes strong { color: #17243b; }
+.merchant-verification-notes p {
+  margin: 6px 0 0;
+  color: #627087;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.merchant-verification-card .merchant-setup { margin-top: 20px; }
+
+.merchant-verification-support {
+  display: inline-block;
+  margin-top: 16px;
+  color: #2457eb;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.merchant-verification-support:hover { text-decoration: underline; }
+
+.merchant-verification-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.merchant-verification-actions .button { width: 100%; }
+
+@media (max-width: 420px) {
+  .merchant-verification-actions { grid-template-columns: 1fr; }
+}

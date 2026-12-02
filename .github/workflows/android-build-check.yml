@@ -1,0 +1,261 @@
+name: DRPAY Android build check
+
+on:
+  push:
+    branches:
+      - main
+      - production
+    paths:
+      - "android/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "scripts/verify-android-*.mjs"
+      - "scripts/android-smoke-*"
+      - ".github/workflows/android-build-check.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "scripts/verify-android-*.mjs"
+      - "scripts/android-smoke-*"
+      - ".github/workflows/android-build-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      apk-artifact: ${{ steps.apk-artifact.outputs.name }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+
+      - name: Install dependencies
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.34.3 --activate
+          pnpm install --frozen-lockfile
+
+      - name: Verify launcher icon resources
+        run: |
+          pnpm exec vitest run scripts/verify-android-icons.test.mjs
+          pnpm check:android-icons
+
+      - name: Verify emulator matrix is within the supported API range
+        run: |
+          pnpm exec vitest run scripts/verify-android-api-matrix.test.mjs
+          pnpm check:android-api-matrix
+
+      - name: Build web assets and sync Capacitor
+        env:
+          VITE_DRPAY_BACKEND_URL: ${{ vars.DRPAY_SANDBOX_API_URL || 'https://api.sandbox.paypulse.live' }}
+          VITE_DRPAY_SANDBOX_BACKEND_URL: ${{ vars.DRPAY_SANDBOX_API_URL || 'https://api.sandbox.paypulse.live' }}
+        run: |
+          pnpm build
+          pnpm exec cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Verify launcher icons in the built APK
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$apk" || { echo "::error::Debug APK was not produced"; exit 1; }
+          unzip -Z1 "$apk" > apk-files.txt
+          status=0
+          for name in ic_launcher ic_launcher_round; do
+            grep -Eq "^res/mipmap-anydpi(-v[0-9]+)?/${name}\.xml$" apk-files.txt ||
+              { echo "::error::APK is missing adaptive icon mipmap-anydpi-v26/${name}.xml"; status=1; }
+            for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+              grep -Eq "^res/mipmap-${density}(-v[0-9]+)?/${name}\.png$" apk-files.txt ||
+                { echo "::error::APK is missing legacy icon mipmap-${density}/${name}.png"; status=1; }
+            done
+          done
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)aapt2"
+          "$aapt2" dump badging "$apk" > badging.txt
+          grep -E "^(application:|application-icon-)" badging.txt
+          grep -Eq "^application: .*icon='res/" badging.txt ||
+            { echo "::error::APK manifest does not declare a launcher icon"; status=1; }
+          exit $status
+
+      - name: Prepare debug APK artifact
+        id: apk-artifact
+        run: |
+          short_sha="$(git rev-parse --short=7 HEAD)"
+          name="paypulse-debug-${short_sha}"
+          mkdir -p apk-artifact
+          cp android/app/build/outputs/apk/debug/app-debug.apk "apk-artifact/${name}.apk"
+          cp badging.txt apk-artifact/badging.txt
+          (cd apk-artifact && sha256sum "${name}.apk" > "${name}.apk.sha256")
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Debug APK"
+            echo ""
+            echo "Artifact: \`${name}\` (debug-signed, for inspection and sideloading only; not for Play Store release)"
+            echo ""
+            echo '```'
+            cat "apk-artifact/${name}.apk.sha256"
+            grep -E "^(package:|sdkVersion:|targetSdkVersion:)" badging.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk-artifact.outputs.name }}
+          path: apk-artifact/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  emulator-smoke-test:
+    name: Emulator smoke test (API ${{ matrix.api-level }})
+    needs: android-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: 24 # minSdkVersion (Android 7.0)
+            target: google_apis
+          - api-level: 26 # Android 8.0
+            target: google_apis
+          - api-level: 28 # Android 9
+            target: google_apis
+          - api-level: 29 # Android 10
+            target: google_apis
+          - api-level: 31 # Android 12
+            target: google_apis
+          - api-level: 33 # Android 13
+            target: google_apis
+          - api-level: 34 # Android 14
+            target: google_apis
+          - api-level: 36 # targetSdkVersion (Android 16)
+            target: google_apis
+    env:
+      API_LEVEL: ${{ matrix.api-level }}
+    steps:
+      - name: Check out smoke test scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/android-smoke-test.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Download debug APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.android-build.outputs.apk-artifact }}
+          path: apk
+
+      - name: Verify APK checksum
+        working-directory: apk
+        run: sha256sum -c ./*.apk.sha256
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and launch the APK on Android API ${{ matrix.api-level }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: bash scripts/android-smoke-test.sh apk smoke-results
+
+      - name: Record result for API ${{ matrix.api-level }}
+        if: always()
+        run: |
+          mkdir -p smoke-results
+          if [ ! -f smoke-results/result.json ]; then
+            printf '{"status":"failed","apiLevel":"%s","reason":"Emulator did not start or the smoke test did not run"}\n' "$API_LEVEL" > smoke-results/result.json
+          fi
+          echo "API $API_LEVEL: $(cat smoke-results/result.json | tr -d '\n')" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload smoke test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.android-build.outputs.apk-artifact }}-smoke-api${{ matrix.api-level }}
+          path: smoke-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  smoke-test-report:
+    name: Emulator smoke test report
+    needs: [android-build, emulator-smoke-test]
+    if: always() && needs.android-build.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      EXPECTED_API_LEVELS: "24,26,28,29,31,33,34,36"
+    steps:
+      - name: Check out report script
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/android-smoke-report.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download per-version results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ needs.android-build.outputs.apk-artifact }}-smoke-api*
+          path: smoke-results
+
+      - name: Summarize results per Android version
+        run: |
+          status=0
+          node scripts/android-smoke-report.mjs smoke-results "$EXPECTED_API_LEVELS" > smoke-report.md || status=$?
+          cat smoke-report.md
+          cat smoke-report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status

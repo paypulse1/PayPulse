@@ -1,0 +1,367 @@
+/*
+ * Native Android WebView theme. Kept platform-scoped so the browser experience
+ * and its responsive layouts remain unchanged.
+ */
+.native-app {
+  --page: #f4f7fc;
+  --paper: #f4f7fc;
+  --surface: #fff;
+  --surface-soft: #f5f8fd;
+  --ink: #122541;
+  --muted: #65758c;
+  --link: #2457eb;
+  --line: #e1e8f1;
+  --brand-navy: #122541;
+  --brand-blue: #2457eb;
+  --accent-strong: #2457eb;
+  --accent-soft: #eaf0ff;
+  --radius-card: 22px;
+  --radius-control: 14px;
+}
+
+.native-app :is(button, a, input, select, textarea) {
+  touch-action: manipulation;
+}
+
+.native-app :is(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid rgb(36 87 235 / 52%);
+  outline-offset: 3px;
+}
+
+.native-app .app-stage {
+  min-height: 100dvh;
+  padding: 0;
+  background:
+    radial-gradient(ellipse at 92% 0%, rgb(36 87 235 / 5%), transparent 34%),
+    #f4f7fc;
+}
+
+.native-app .mobile-app {
+  width: 100%;
+  height: 100dvh;
+  min-height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  background: #f4f7fc;
+  box-shadow: none;
+}
+
+.native-app .app-header {
+  height: calc(82px + env(safe-area-inset-top));
+  padding: max(16px, env(safe-area-inset-top)) 20px 12px;
+  background: rgb(255 255 255 / 94%);
+  border-bottom: 0;
+  backdrop-filter: blur(18px);
+}
+
+.native-app .app-header-title {
+  color: #122541;
+  font-size: 19px;
+  letter-spacing: -.045em;
+}
+
+.native-app .app-scroll {
+  inset: calc(82px + env(safe-area-inset-top)) 0
+    calc(76px + env(safe-area-inset-bottom));
+  padding: 22px 20px 30px;
+  background: #f4f7fc;
+}
+
+.native-app .bottom-nav {
+  height: calc(76px + env(safe-area-inset-bottom));
+  padding: 9px 10px calc(10px + env(safe-area-inset-bottom));
+  border-top: 0;
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 -8px 24px rgb(18 37 65 / 6%);
+  backdrop-filter: blur(18px);
+}
+
+.native-app .bottom-nav button {
+  min-width: 52px;
+  min-height: 48px;
+  border-radius: 14px;
+}
+
+.native-app .bottom-nav button[aria-current="page"],
+.native-app .bottom-nav button.active {
+  color: #2457eb;
+}
+
+.native-app .icon-button,
+.native-app .environment-switch {
+  border-color: transparent;
+  border-radius: 13px;
+  background: #f0f4fa;
+  box-shadow: none;
+}
+
+.native-app .balance-card {
+  background: linear-gradient(140deg, #10243f, #174578 72%, #176a7a);
+  box-shadow: 0 14px 28px rgb(16 47 86 / 16%);
+}
+
+.native-app .summary-card,
+.native-app .merchant-trend-card,
+.native-app .activity-section,
+.native-app .profile-detail-hero,
+.native-app .profile-kyb-summary,
+.native-app .profile-card,
+.native-app .transaction-detail-hero,
+.native-app .transfer-methods-card,
+.native-app .transfer-activity-section,
+.native-app .wallet-card,
+.native-app .settings-list,
+.native-app .full-list {
+  border: 0;
+  background: #fff;
+  box-shadow: 0 5px 18px rgb(18 37 65 / 4%);
+}
+
+.native-app .quick-action-icon {
+  border: 0;
+  background: #fff;
+  box-shadow: 0 4px 12px rgb(18 37 65 / 5%);
+}
+
+.native-app :is(.button-primary, .sheet-submit) {
+  border-color: #2457eb;
+  background: linear-gradient(135deg, #2457eb, #1748c9);
+  box-shadow: 0 7px 16px rgb(36 87 235 / 19%);
+}
+
+.native-app .sheet-backdrop {
+  padding-top: max(18px, env(safe-area-inset-top));
+  background: rgb(11 27 49 / 48%);
+  backdrop-filter: blur(5px);
+}
+
+.native-app .payment-sheet {
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  box-shadow: 0 -18px 48px rgb(10 27 50 / 20%);
+}
+
+.native-app .payment-sheet :is(input, select, textarea) {
+  border-color: #dce5f0;
+  background: #f7f9fc;
+}
+
+.native-app :is(.auth-login-screen, .auth-screen) {
+  min-height: 100dvh;
+  padding: max(28px, env(safe-area-inset-top)) 18px
+    max(28px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse at 8% 2%, rgb(36 87 235 / 9%), transparent 38%),
+    radial-gradient(ellipse at 94% 95%, rgb(32 185 167 / 8%), transparent 34%),
+    #f4f7fc;
+}
+
+.native-app .auth-login-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+}
+
+.native-app .auth-login-layout {
+  width: min(100%, 480px);
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
+.native-app .auth-login-aside { display: none; }
+
+.native-app .auth-login-panel {
+  padding: 0;
+  background: transparent;
+}
+
+.native-app .auth-login-panel .auth-brand {
+  margin-bottom: 26px;
+}
+
+.native-app .auth-login-card,
+.native-app .auth-card {
+  padding: 26px 22px;
+  border: 0;
+  border-radius: 24px;
+  background: rgb(255 255 255 / 97%);
+  box-shadow: 0 16px 40px rgb(18 37 65 / 8%);
+}
+
+.native-app .auth-login-layout:not(.merchant-registration-layout) .auth-login-card {
+  padding-top: 30px;
+}
+
+.native-app .auth-login-layout:not(.merchant-registration-layout) .auth-login-card::before {
+  display: none;
+}
+
+.native-app .auth-login-card h1,
+.native-app .auth-card h1 {
+  color: #122541;
+  font-size: 27px;
+  letter-spacing: -.05em;
+}
+
+.native-app .auth-login-card > p,
+.native-app .auth-card > p {
+  color: #65758c;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.native-app .auth-login-card label > span,
+.native-app .auth-card label > span {
+  color: #344862;
+  font-size: 13px;
+}
+
+.native-app .auth-login-card input,
+.native-app .auth-card input,
+.native-app .merchant-registration-card select,
+.native-app .merchant-registration-card textarea {
+  min-height: 52px;
+  border-color: #dce5f0;
+  border-radius: 14px;
+  background: #f7f9fc;
+  font-size: 16px;
+}
+
+.native-app .auth-login-card .button,
+.native-app .auth-card .button {
+  min-height: 54px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+.native-app .auth-login-layout:not(.merchant-registration-layout) .auth-login-card .button-primary {
+  border-color: #2457eb;
+  background: linear-gradient(135deg, #2457eb, #1748c9);
+  color: #fff;
+  box-shadow: 0 8px 18px rgb(36 87 235 / 20%);
+}
+
+.native-app .auth-login-assurance {
+  border-color: transparent;
+  border-radius: 16px;
+  background: #f5f8fd;
+}
+
+.native-app .auth-login-assurance strong { font-size: 13px; }
+.native-app .auth-login-assurance small { font-size: 12px; line-height: 1.5; }
+.native-app .auth-trust { font-size: 12px; line-height: 1.55; }
+
+.native-app .merchant-registration-layout {
+  width: min(100%, 520px);
+}
+
+.native-app .merchant-registration-card form { gap: 15px; }
+.native-app .registration-progress { margin-bottom: 24px; }
+.native-app .registration-progress b { width: 28px; height: 28px; }
+.native-app .registration-progress small { font-size: 9px; }
+.native-app .registration-step-hint { font-size: 13px; }
+.native-app .registration-document { padding: 14px; border: 0; border-radius: 16px; background: #f5f8fd; }
+.native-app .registration-document-heading strong { font-size: 13px; }
+.native-app .registration-document-heading small,
+.native-app .registration-uploaded-name { font-size: 12px; }
+
+.native-app .checkout-screen {
+  min-height: 100dvh;
+  padding: max(24px, env(safe-area-inset-top)) 16px
+    max(24px, env(safe-area-inset-bottom));
+  align-content: start;
+  background:
+    radial-gradient(ellipse at 10% 4%, rgb(36 87 235 / 9%), transparent 36%),
+    #f4f7fc;
+}
+
+.native-app .checkout-card {
+  width: min(100%, 520px);
+  padding: 22px;
+  border: 0;
+  border-radius: 24px;
+  box-shadow: 0 14px 36px rgb(18 37 65 / 8%);
+}
+
+.native-app .checkout-summary { padding-block: 22px 18px; }
+.native-app .checkout-label { font-size: 11px; }
+.native-app .checkout-summary h1 { font-size: 20px; }
+.native-app .checkout-amount { font-size: clamp(32px, 9vw, 42px); }
+.native-app .checkout-status { min-height: 46px; font-size: 12px; }
+.native-app .checkout-instructions { padding: 16px; border: 0; background: #f7f9fc; }
+.native-app .checkout-instructions ol { font-size: 13px; }
+.native-app .checkout-instructions p { font-size: 12px; }
+.native-app .checkout-reference button { min-height: 46px; border-radius: 12px; font-size: 12px; }
+.native-app .checkout-reference code { font-size: 11px; }
+.native-app .checkout-footer,
+.native-app .checkout-footer a { font-size: 11px; }
+
+.native-app main.min-h-screen {
+  min-height: 100dvh;
+  padding-top: max(28px, env(safe-area-inset-top));
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+  background: #f4f7fc;
+}
+
+.native-app main.min-h-screen section {
+  border-color: transparent;
+  border-radius: 22px;
+  box-shadow: 0 12px 30px rgb(18 37 65 / 6%);
+}
+
+.native-app main.min-h-screen input {
+  min-height: 50px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+.native-app .notification-inbox .notification-inbox-filters {
+  border: 0;
+  background: #edf2f9;
+}
+
+.native-app .notification-inbox .notification-inbox-item {
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 16px rgb(18 37 65 / 5%);
+}
+
+.native-app .notification-inbox .notification-inbox-item.is-unread {
+  background: #edf3ff;
+}
+
+.native-app .notification-detail-hero,
+.native-app .notification-detail-facts {
+  border: 0;
+  box-shadow: 0 5px 16px rgb(18 37 65 / 4%);
+}
+
+.native-app .notification-detail-facts > div {
+  border-bottom-color: #f0f3f8;
+}
+
+.native-app .notification-inbox .notification-load-more,
+.native-app .notification-detail-actions > button,
+.native-app .notification-inbox-error > button {
+  border-color: transparent;
+  background: #edf3ff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .native-app *,
+  .native-app *::before,
+  .native-app *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

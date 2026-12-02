@@ -53,7 +53,8 @@ export default function MerchantSignIn({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [registering, setRegistering] = useState(() =>
-    Boolean(new URLSearchParams(window.location.search).get("ref")),
+    Boolean(new URLSearchParams(window.location.search).get("ref")) ||
+    Capacitor.getPlatform() === "android",
   )
   const [authProviderConfig, setAuthProviderConfig] =
     useState<AuthProviderConfig | null>(null)
@@ -412,7 +413,8 @@ export default function MerchantSignIn({
             New to PayPulse? <strong>Start merchant registration</strong>
           </button>
           <p className="auth-registration-note">
-            Sign in once merchant access is approved and enabled.
+            Pending merchants can sign in to complete verification and check
+            their application status.
           </p>
         </>
       )}

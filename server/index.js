@@ -52,6 +52,8 @@ import {
 } from "./payment-documents.js"
 import {
   getBearerToken,
+  canUseRestrictedMerchantRoute,
+  classifyMerchantAccess,
   hasApiKeyPermission,
   isCustomerSession,
   isMerchantSession,
@@ -63,7 +65,11 @@ import {
   normalizeCustomerEmail,
 } from "./customer-auth.js"
 import { createCustomerOtpEmail } from "./customer-otp-email.js"
-import { canAdminAccess } from "./admin-access.js"
+import {
+  canAdminAccess,
+  isSameAdminIdentity,
+  normalizeAdminEmail,
+} from "./admin-access.js"
 import { createAdminInvitationEmail } from "./admin-invitation-email.js"
 import { postBalancedJournal } from "./accounting.js"
 import { parseBankCsv } from "./bank-csv.js"
@@ -108,6 +114,7 @@ import { createMerchantApiIntegrationGuidePdf } from "./merchant-api-integration
 import { createAlipayPlusAgreementPdf } from "./alipay-plus-agreement.js"
 import { createMerchantAgreementPdf } from "./merchant-agreement.js"
 import { sendMerchantInvitationEmail } from "./merchant-invitation-email.js"
+import { getMissingSwiftPayCredentials } from "./swiftpay-config.js"
 import {
   isSupportedPaymentLinkCurrency,
   isValidEstimatedDeliveryDate,
@@ -201,8 +208,6 @@ app.use(
           "https://oauth.telegram.org",
           "https://api.paypulse.live",
           "https://api.sandbox.paypulse.live",
-          "https://drpay-live-api.onrender.com",
-          "https://drpay-api.onrender.com",
           "https://*.r2.cloudflarestorage.com",
         ],
       },
@@ -403,7 +408,20 @@ const publicFcmConfig = {
   serviceAccountPrivateKey:
     process.env.FCM_PUBLIC_SERVICE_ACCOUNT_PRIVATE_KEY?.replace(/\\n/g, "\n"),
 }
-const googleClientId = process.env.DRPAY_GOOGLE_CLIENT_ID?.trim() || ""
+const liveFcmConfig = {
+  projectId: process.env.FCM_LIVE_PROJECT_ID || "pulsepay-b2e95",
+  serviceAccountEmail:
+    process.env.FCM_LIVE_SERVICE_ACCOUNT_EMAIL ||
+    "firebase-adminsdk-fbsvc@pulsepay-b2e95.iam.gserviceaccount.com",
+  serviceAccountPrivateKey:
+    process.env.FCM_LIVE_SERVICE_ACCOUNT_PRIVATE_KEY?.replace(/\\n/g, "\n"),
+}
+const googleSignInEnabled =
+  process.env.DRPAY_GOOGLE_SIGN_IN_ENABLED?.trim().toLowerCase() !== "false"
+const googleClientId = googleSignInEnabled
+  ? process.env.DRPAY_GOOGLE_CLIENT_ID?.trim() ||
+    "607717944905-p6b78u6vmsmsm2b150t58tecrhpsih2j.apps.googleusercontent.com"
+  : ""
 const googleAuthClient = googleClientId
   ? new OAuth2Client(googleClientId)
   : null
@@ -701,10 +719,9 @@ function requiredEnvironment() {
   if (!resendApiKey) missing.push("RESEND_API_KEY")
   if (!resendFromEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resendFromEmail))
     missing.push("RESEND_FROM_EMAIL (verified sender address)")
-  if (swiftPayEnvironment === "production") {
-    if (!swiftPayAccessKey) missing.push("SWIFTPAY_ACCESS_KEY")
-    if (!swiftPaySecretKey) missing.push("SWIFTPAY_SECRET_KEY")
-  }
+  missing.push(
+    ...getMissingSwiftPayCredentials(swiftPayAccessKey, swiftPaySecretKey),
+  )
   if (!frontendOrigin) missing.push("DRPAY_FRONTEND_ORIGIN")
   if (!checkoutOrigin)
     missing.push(
@@ -1191,9 +1208,9 @@ async function sendCustomerPaymentEmail(payment) {
 }
 
 function getFcmConfig(appId) {
-  return appId === "ph.drpays.merchant.public"
-    ? publicFcmConfig
-    : privateFcmConfig
+  if (appId === "ph.drpays.merchant.public") return publicFcmConfig
+  if (appId === "com.paypulse.live") return liveFcmConfig
+  return privateFcmConfig
 }
 
 function fcmConfigIsComplete(config) {
@@ -1207,7 +1224,8 @@ function fcmConfigIsComplete(config) {
 function fcmConfigured() {
   return (
     fcmConfigIsComplete(privateFcmConfig) ||
-    fcmConfigIsComplete(publicFcmConfig)
+    fcmConfigIsComplete(publicFcmConfig) ||
+    fcmConfigIsComplete(liveFcmConfig)
   )
 }
 
@@ -2835,7 +2853,7 @@ async function initializeDatabase() {
       token TEXT PRIMARY KEY,
       merchant_email TEXT NOT NULL REFERENCES merchant_accounts(email) ON DELETE CASCADE,
       app_id TEXT NOT NULL DEFAULT 'com.paypulse.merchant'
-        CHECK (app_id IN ('com.paypulse.merchant', 'ph.drpays.merchant.public')),
+        CHECK (app_id IN ('com.paypulse.merchant', 'ph.drpays.merchant.public', 'com.paypulse.live')),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
@@ -2850,7 +2868,7 @@ async function initializeDatabase() {
         WHERE app_id = 'ph.drpays.merchant';
       ALTER TABLE merchant_push_devices
         ADD CONSTRAINT merchant_push_devices_app_id_check
-        CHECK (app_id IN ('com.paypulse.merchant', 'ph.drpays.merchant.public'));
+        CHECK (app_id IN ('com.paypulse.merchant', 'ph.drpays.merchant.public', 'com.paypulse.live'));
     END
     $migration$;
     CREATE TABLE IF NOT EXISTS merchant_notification_preferences (
@@ -3420,8 +3438,13 @@ async function requireMerchant(req, res, next) {
     }
     const keyHash = createHash("sha256").update(bearerToken).digest("hex")
     const result = await pool.query(
-      `SELECT k.id, k.merchant_email, k.scopes, a.active
-       FROM merchant_api_keys k JOIN merchant_accounts a ON a.email = k.merchant_email
+      `SELECT k.id, k.merchant_email, k.scopes, a.active,
+              a.registration_pending,
+              (profile.merchant_email IS NOT NULL) AS has_kyb_profile,
+              profile.status AS kyb_status
+       FROM merchant_api_keys k
+       JOIN merchant_accounts a ON a.email = k.merchant_email
+       LEFT JOIN merchant_kyb_profiles profile ON profile.merchant_email = a.email
        WHERE k.key_hash = $1 AND k.revoked_at IS NULL`,
       [keyHash],
     )
@@ -3430,6 +3453,18 @@ async function requireMerchant(req, res, next) {
       return res
         .status(401)
         .json({ error: "The API key is invalid or revoked." })
+    if (
+      classifyMerchantAccess({
+        active: apiKey.active,
+        registrationPending: apiKey.registration_pending,
+        kybStatus: apiKey.kyb_status,
+        hasKybProfile: apiKey.has_kyb_profile,
+      }) !== "full"
+    ) {
+      return res.status(403).json({
+        error: "Merchant API access is unavailable until verification is approved.",
+      })
+    }
     if (req.method === "GET" && !apiKey.scopes.includes("read")) {
       return res
         .status(403)
@@ -3465,12 +3500,45 @@ async function requireMerchant(req, res, next) {
       .json({ error: "Your session has expired. Sign in again." })
   }
   const account = await pool.query(
-    "SELECT active FROM merchant_accounts WHERE email = $1",
+    `SELECT merchant.active, merchant.registration_pending,
+            profile.status AS kyb_status,
+            (profile.merchant_email IS NOT NULL) AS has_kyb_profile,
+            profile.review_notes
+     FROM merchant_accounts merchant
+     LEFT JOIN merchant_kyb_profiles profile
+       ON profile.merchant_email = merchant.email
+     WHERE merchant.email = $1`,
     [payload.sub],
   )
-  if (!account.rows[0]?.active)
+  const merchantAccount = account.rows[0]
+  const accessLevel = merchantAccount
+    ? classifyMerchantAccess({
+        active: merchantAccount.active,
+        registrationPending: merchantAccount.registration_pending,
+        kybStatus: merchantAccount.kyb_status,
+        hasKybProfile: merchantAccount.has_kyb_profile,
+      })
+    : "denied"
+  if (accessLevel === "denied")
     return res.status(401).json({ error: "This merchant account is disabled." })
   req.merchantEmail = payload.sub
+  req.merchantAccess = {
+    accessLevel,
+    accountStatus: merchantAccount.active ? "active" : "pending",
+    kybStatus: merchantAccount.kyb_status || "NOT_SUBMITTED",
+    reviewNotes: merchantAccount.review_notes || null,
+  }
+  if (
+    accessLevel === "restricted" &&
+    !canUseRestrictedMerchantRoute(
+      req.method,
+      new URL(req.originalUrl, "http://localhost").pathname,
+    )
+  ) {
+    return res.status(403).json({
+      error: "Complete merchant verification before using this feature.",
+    })
+  }
   return next()
 }
 
@@ -3875,10 +3943,11 @@ async function requireAdminSession(req, res, next) {
       rejectionReason = "invalid_claims"
       throw new Error("Invalid session")
     }
+    const normalizedAdminEmail = normalizeAdminEmail(payload.sub)
     const staff = await pool.query(
       `SELECT role, totp_enabled FROM admin_staff
        WHERE email = $1 AND role = $2 AND status = 'active'`,
-      [payload.sub, payload.role],
+      [normalizedAdminEmail, payload.role],
     )
     if (
       !staff.rowCount ||
@@ -3888,7 +3957,7 @@ async function requireAdminSession(req, res, next) {
       rejectionReason = "inactive_staff_or_totp_disabled"
       throw new Error("Inactive operations session")
     }
-    req.adminEmail = payload.sub
+    req.adminEmail = normalizedAdminEmail
     req.adminRole = staff.rows[0].role
     return next()
   } catch (error) {
@@ -4022,8 +4091,11 @@ async function prepareAdminApproval({
   const existing = await pool.query(
     `SELECT id FROM admin_approval_requests
      WHERE id = $1 AND action_key = $2 AND target_key = $3
-       AND payload = $4::jsonb AND requested_by = $5
-       AND status = 'approved' AND approved_by <> $5`,
+       AND payload = $4::jsonb
+       AND LOWER(BTRIM(requested_by)) = LOWER(BTRIM($5))
+       AND status = 'approved'
+       AND LOWER(BTRIM(COALESCE(approved_by, ''))) <>
+           LOWER(BTRIM($5))`,
     [
       approvalRequestId,
       actionKey,
@@ -4051,7 +4123,10 @@ async function consumeAdminApproval(
     `UPDATE admin_approval_requests
      SET status = 'consumed', consumed_at = NOW()
      WHERE id = $1 AND action_key = $2 AND target_key = $3
-       AND payload = $4::jsonb AND approved_by <> $5 AND status = 'approved'
+       AND payload = $4::jsonb
+       AND LOWER(BTRIM(COALESCE(approved_by, ''))) <>
+           LOWER(BTRIM($5))
+       AND status = 'approved'
      RETURNING id`,
     [requestId, actionKey, targetKey, JSON.stringify(payload), actor],
   )
@@ -5761,7 +5836,8 @@ app.post("/v1/auth/device/otp/request", loginLimiter, async (req, res) => {
     })
   }
   const account = await pool.query(
-    "SELECT email FROM merchant_accounts WHERE email = $1 AND active = TRUE",
+    `SELECT email FROM merchant_accounts
+     WHERE email = $1 AND (active = TRUE OR registration_pending = TRUE)`,
     [email],
   )
   let challengeId = randomUUID()
@@ -5779,7 +5855,7 @@ app.post("/v1/auth/device/otp/request", loginLimiter, async (req, res) => {
       return res.set("Cache-Control", "no-store").json({
         challengeId,
         message:
-          "If this email belongs to an active merchant account, a verification code has been sent.",
+          "If this email belongs to a merchant account, a verification code has been sent.",
       })
     }
     const recentRequests = await pool.query(
@@ -5790,7 +5866,7 @@ app.post("/v1/auth/device/otp/request", loginLimiter, async (req, res) => {
       return res.set("Cache-Control", "no-store").json({
         challengeId,
         message:
-          "If this email belongs to an active merchant account, a verification code has been sent.",
+          "If this email belongs to a merchant account, a verification code has been sent.",
       })
     }
     const code = String(randomInt(100_000, 1_000_000))
@@ -5823,7 +5899,7 @@ app.post("/v1/auth/device/otp/request", loginLimiter, async (req, res) => {
   return res.set("Cache-Control", "no-store").json({
     challengeId,
     message:
-      "If this email belongs to an active merchant account, a verification code has been sent.",
+      "If this email belongs to a merchant account, a verification code has been sent.",
   })
 })
 
@@ -5852,7 +5928,8 @@ app.post("/v1/auth/device/otp/verify", loginLimiter, async (req, res) => {
     await client.query("BEGIN")
     const challenge = await client.query(
       `SELECT o.code_hash FROM merchant_email_otps o
-       JOIN merchant_accounts a ON a.email = o.email AND a.active = TRUE
+       JOIN merchant_accounts a ON a.email = o.email
+         AND (a.active = TRUE OR a.registration_pending = TRUE)
        WHERE o.id = $1 AND o.email = $2 AND o.device_token_hash = $3
          AND o.consumed_at IS NULL AND o.expires_at > NOW() AND o.attempts < 5
        FOR UPDATE`,
@@ -5966,7 +6043,8 @@ app.post("/v1/auth/device/pin", loginLimiter, async (req, res) => {
     `SELECT s.pin_salt, s.pin_hash FROM merchant_accounts a
      LEFT JOIN merchant_devices d ON d.email = a.email AND d.device_token_hash = $2
      JOIN merchant_security s ON s.email = a.email
-     WHERE a.email = $1 AND a.active = TRUE
+     WHERE a.email = $1
+       AND (a.active = TRUE OR a.registration_pending = TRUE)
        AND ($3::boolean = TRUE OR d.device_token_hash IS NOT NULL)`,
     [email, deviceTokenHash(deviceToken), hasProviderStepUp],
   )
@@ -6312,19 +6390,31 @@ app.post(
           error: "This approval request is no longer pending.",
         })
       }
-      if (request.rows[0].requested_by === req.adminEmail) {
+      if (
+        isSameAdminIdentity(
+          request.rows[0].requested_by,
+          req.adminEmail,
+        )
+      ) {
         await client.query("ROLLBACK")
         return res.status(403).json({
           error: "The requester cannot approve or reject their own action.",
         })
       }
       const nextStatus = decision === "approve" ? "approved" : "rejected"
-      await client.query(
+      const review = await client.query(
         `UPDATE admin_approval_requests
          SET status = $2, approved_by = $3, reviewed_at = NOW()
-         WHERE id = $1`,
+         WHERE id = $1
+           AND LOWER(BTRIM(requested_by)) <> LOWER(BTRIM($3))`,
         [id, nextStatus, req.adminEmail],
       )
+      if (!review.rowCount) {
+        await client.query("ROLLBACK")
+        return res.status(403).json({
+          error: "The requester cannot approve or reject their own action.",
+        })
+      }
       await recordAdminAuditEvent(client, {
         eventKey: `admin-approval:${id}:${decision}`,
         category: "Operations approval",
@@ -9515,6 +9605,10 @@ app.get(
 
 app.use("/v1", requireMerchant)
 
+app.get("/v1/merchant/access", (req, res) =>
+  res.set("Cache-Control", "no-store").json(req.merchantAccess),
+)
+
 function requireInteractiveMerchantSession(req, res, next) {
   if (req.apiKey) return res.status(403).json({
       error:
@@ -11083,7 +11177,13 @@ app.post("/v1/notifications/push-token", async (req, res) => {
     return res.status(400).json({ error: "A valid push token is required." })
   const appId =
     typeof req.body?.appId === "string" ? req.body.appId : "com.paypulse.merchant"
-  if (!["com.paypulse.merchant", "ph.drpays.merchant.public"].includes(appId))
+  if (
+    ![
+      "com.paypulse.merchant",
+      "ph.drpays.merchant.public",
+      "com.paypulse.live",
+    ].includes(appId)
+  )
     return res.status(400).json({ error: "A valid app ID is required." })
   await pool.query(
     `INSERT INTO merchant_push_devices (token, merchant_email, app_id)
@@ -12013,6 +12113,11 @@ function startNotificationWorker() {
   if (!fcmConfigIsComplete(publicFcmConfig)) {
     console.warn(
       "Public Android push delivery is disabled until FCM_PUBLIC_SERVICE_ACCOUNT_PRIVATE_KEY is configured.",
+    )
+  }
+  if (!fcmConfigIsComplete(liveFcmConfig)) {
+    console.warn(
+      "Live Android app push delivery is disabled until FCM_LIVE_SERVICE_ACCOUNT_PRIVATE_KEY is configured.",
     )
   }
   if (!telegramBotToken || !telegramChatId) {

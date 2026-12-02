@@ -1,4 +1,4 @@
-name: DRPAY public Android release
+name: PayPulse public Android release
 
 on:
   push:
@@ -7,13 +7,13 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   build-release:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
       ANDROID_APPLICATION_ID: ph.drpays.merchant.public
     steps:
       - name: Check out source
@@ -97,12 +97,19 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          test -n "$ANDROID_KEYSTORE_BASE64"
-          test -n "$ANDROID_KEYSTORE_PASSWORD"
-          test -n "$ANDROID_KEY_ALIAS"
-          test -n "$ANDROID_KEY_PASSWORD"
+          missing=""
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing release signing secrets:$missing. Add them under Settings > Secrets and variables > Actions, then re-run this workflow."
+            exit 1
+          fi
           mkdir -p android/app
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore 2>/dev/null || [ ! -s android/app/release.keystore ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64 keystore data."
+            exit 1
+          fi
           chmod 600 android/app/release.keystore
 
       - name: Build signed public release APK and app bundle
@@ -131,8 +138,23 @@ jobs:
       - name: Verify app bundle signature
         run: jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab
 
+      - name: Verify Google Cloud publishing configuration
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+        run: |
+          if [[ -z "$GCP_WORKLOAD_IDENTITY_PROVIDER" || -z "$GCP_SERVICE_ACCOUNT" ]]; then
+            echo "::error::Configure GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT repository variables to publish to Google Play."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
       - name: Publish public app bundle to Google Play internal testing
-        if: ${{ env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
         env:
           ANDROID_APPLICATION_ID: ph.drpays.merchant.public
           ANDROID_VERSION_NAME: ${{ github.ref_name }}
@@ -149,7 +171,7 @@ jobs:
       - name: Publish public Android artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: DRPAY Public ${{ github.ref_name }}
+          name: PayPulse Public ${{ github.ref_name }}
           generate_release_notes: true
           files: |
             release/drpay-public.apk

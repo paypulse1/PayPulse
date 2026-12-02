@@ -1,10 +1,11 @@
-name: Promote DRPAY Android release to production
+name: Promote PayPulse Android release to production
 
 on:
   push:
     tags:
       - "android-prod-v*"
       - "android-public-prod-v*"
+      - "android-live-prod-v*"
   workflow_dispatch:
     inputs:
       action:
@@ -23,6 +24,7 @@ on:
         options:
           - private
           - public
+          - live
         default: private
         required: true
       release_tag:
@@ -33,6 +35,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   promote-release:
@@ -49,11 +52,26 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify Google Cloud publishing configuration
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+        run: |
+          if [[ -z "$GCP_WORKLOAD_IDENTITY_PROVIDER" || -z "$GCP_SERVICE_ACCOUNT" ]]; then
+            echo "::error::Configure GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT repository variables to publish to Google Play."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
       - name: Promote existing release to Google Play production
         if: github.event_name == 'push' || inputs.action == 'promote'
         env:
-          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          ANDROID_APPLICATION_ID: ${{ (github.event_name == 'workflow_dispatch' && inputs.application == 'public' || startsWith(github.ref_name, 'android-public-prod-v')) && 'ph.drpays.merchant.public' || 'com.paypulse.merchant' }}
+          ANDROID_APPLICATION_ID: ${{ (github.event_name == 'workflow_dispatch' && inputs.application == 'public' || startsWith(github.ref_name, 'android-public-prod-v')) && 'ph.drpays.merchant.public' || (github.event_name == 'workflow_dispatch' && inputs.application == 'live' || startsWith(github.ref_name, 'android-live-prod-v')) && 'com.paypulse.live' || 'com.paypulse.merchant' }}
           ANDROID_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           if [[ -z "$ANDROID_RELEASE_TAG" ]]; then
@@ -66,8 +84,7 @@ jobs:
       - name: Inspect Google Play production track and store listings
         if: github.event_name == 'workflow_dispatch' && inputs.action == 'inspect'
         env:
-          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          ANDROID_APPLICATION_ID: ${{ inputs.application == 'public' && 'ph.drpays.merchant.public' || 'com.paypulse.merchant' }}
+          ANDROID_APPLICATION_ID: ${{ inputs.application == 'public' && 'ph.drpays.merchant.public' || inputs.application == 'live' && 'com.paypulse.live' || 'com.paypulse.merchant' }}
         run: |
           python3 -m pip install --disable-pip-version-check "google-auth[requests]>=2,<3"
           python3 android/publish_to_play.py --check-production
@@ -75,8 +92,7 @@ jobs:
       - name: Update Google Play store listing
         if: github.event_name == 'workflow_dispatch' && inputs.action == 'update-listing'
         env:
-          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          ANDROID_APPLICATION_ID: ${{ inputs.application == 'public' && 'ph.drpays.merchant.public' || 'com.paypulse.merchant' }}
+          ANDROID_APPLICATION_ID: ${{ inputs.application == 'public' && 'ph.drpays.merchant.public' || inputs.application == 'live' && 'com.paypulse.live' || 'com.paypulse.merchant' }}
         run: |
           python3 -m pip install --disable-pip-version-check "google-auth[requests]>=2,<3"
           python3 android/publish_to_play.py --update-listing
@@ -84,8 +100,7 @@ jobs:
       - name: Publish app to closed testing
         if: github.event_name == 'workflow_dispatch' && inputs.action == 'publish-closed-test'
         env:
-          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          ANDROID_APPLICATION_ID: ${{ inputs.application == 'public' && 'ph.drpays.merchant.public' || 'com.paypulse.merchant' }}
+          ANDROID_APPLICATION_ID: ${{ inputs.application == 'public' && 'ph.drpays.merchant.public' || inputs.application == 'live' && 'com.paypulse.live' || 'com.paypulse.merchant' }}
         run: |
           python3 -m pip install --disable-pip-version-check "google-auth[requests]>=2,<3"
           python3 android/publish_to_play.py --publish-closed-test

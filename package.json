@@ -10,9 +10,12 @@
     "check:api": "node --check server/index.js",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "verify:marketing-ui": "playwright test e2e/marketing-home.e2e.ts",
     "typecheck": "tsc --noEmit",
     "android:sync": "pnpm build && cap sync android",
     "android:open": "cap open android",
+    "check:android-icons": "node scripts/verify-android-icons.mjs android/app",
+    "check:android-api-matrix": "node scripts/verify-android-api-matrix.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "format": "oxfmt"
@@ -48,6 +51,7 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
     "@capacitor/cli": "^8.5.3",
     "@playwright/test": "^1.64.1",
     "@resvg/resvg-js": "^2.6.2",
