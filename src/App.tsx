@@ -1325,6 +1325,11 @@ export default function App({ route }: { route: AppViewRoute }) {
       )}
       {showScanner && (
         <ScannerSheet
+          balance={data.balance}
+          transferFeeFixed={data.transferFeeFixed}
+          merchantEmail={session?.email ?? ""}
+          biometricEnabled={biometricEnabled}
+          onComplete={loadDashboard}
           onClose={() => setShowScanner(false)}
           onTransferQr={(details) => {
             setTransferQrPrefill(details)

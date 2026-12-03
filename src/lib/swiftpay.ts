@@ -9,13 +9,7 @@ export type Session = {
   accessToken: string
   expiresAt: number
   email: string
-  role:
-    | "customer"
-    | "merchant"
-    | "super_admin"
-    | "finance"
-    | "compliance"
-    | "auditor"
+  role: "customer" | "merchant" | "super_admin" | "finance" | "compliance" | "auditor"
 }
 
 export type MerchantAccess = {
@@ -65,28 +59,26 @@ export type ProviderStepUp = {
   challengeId: string
 }
 
-export type ProviderSignInResult =
-  | { stepUp: ProviderStepUp }
-  | { session: Session }
+export type ProviderSignInResult = { stepUp: ProviderStepUp } | {
+  session: Session
+}
 
-type ProviderSignInResponse =
-  | {
-      email: string
-      challengeId: string
-      pinConfigured: true
-    }
-  | {
-      accessToken: string
-      expiresInSeconds: number
-      email: string
-      role: Session["role"]
-      pinConfigured: false
-    }
+type ProviderSignInResponse = {
+  email: string
+  challengeId: string
+  pinConfigured: true
+} | {
+  accessToken: string
+  expiresInSeconds: number
+  email: string
+  role: Session["role"]
+  pinConfigured: false
+}
 
 export type MerchantAuthMethods = {
   google: boolean
   telegram: boolean
-  passkeys: { id: string; createdAt: string }[]
+  passkeys: { id: string createdAt: string }[]
 }
 
 export type Transaction = {
@@ -169,6 +161,8 @@ export type PaymentInstitution = InstitutionBrand & {
 
 export const VIRTUAL_ACCOUNT_INSTITUTION_CODE = "DRPAY_VIRTUAL_ACCOUNT"
 
+import type { MerchantPaymentFields } from "./transferQr"
+
 export type TransferResult = {
   id?: string
   referenceNo?: string
@@ -190,6 +184,7 @@ export type TransferAuthorizationInput = {
   remarks: string
   idempotencyKey: string
   refundPaymentId?: string
+  merchantQr?: MerchantPaymentFields
 }
 
 export type CollectionRefundDetails = Pick<TransferAuthorizationInput, "amount" | "channel" | "institutionCode" | "accountNumber" | "fullName" | "remarks">
@@ -210,12 +205,7 @@ export type PaymentLinkResult = {
   amount?: number
   currency?: string
   virtualAccountInfo?: VirtualAccountInfo
-  requestEmailStatus?:
-    | "queued"
-    | "sent"
-    | "no_customer_email"
-    | "queue_failed"
-    | "not_required"
+  requestEmailStatus?: "queued" | "sent" | "no_customer_email" | "queue_failed" | "not_required"
 }
 
 export type MerchantCheckoutPreferences = {
@@ -589,7 +579,9 @@ function readStorageItem(
 ): string | null {
   try {
     const storage =
-      storageName === "local" ? globalThis.localStorage : globalThis.sessionStorage
+      storageName === "local"
+        ? globalThis.localStorage
+        : globalThis.sessionStorage
     return storage ? storage.getItem(key) : null
   } catch {
     return null
@@ -603,7 +595,9 @@ function writeStorageItem(
 ) {
   try {
     const storage =
-      storageName === "local" ? globalThis.localStorage : globalThis.sessionStorage
+      storageName === "local"
+        ? globalThis.localStorage
+        : globalThis.sessionStorage
     if (storage) storage.setItem(key, value)
   } catch {
     return
@@ -613,7 +607,9 @@ function writeStorageItem(
 function removeStorageItem(storageName: "local" | "session", key: string) {
   try {
     const storage =
-      storageName === "local" ? globalThis.localStorage : globalThis.sessionStorage
+      storageName === "local"
+        ? globalThis.localStorage
+        : globalThis.sessionStorage
     if (storage) storage.removeItem(key)
   } catch {
     return
@@ -700,13 +696,14 @@ function cacheCollectionInstitution(
 
 const defaultApiBaseUrl = import.meta.env.VITE_DRPAY_BACKEND_URL || ""
 const liveApiBaseUrl =
-  import.meta.env.VITE_DRPAY_LIVE_BACKEND_URL ||
-  "https://api.paypulse.live"
-const configuredLiveApiBaseUrl = import.meta.env.VITE_DRPAY_LIVE_BACKEND_URL || ""
+  import.meta.env.VITE_DRPAY_LIVE_BACKEND_URL || "https://api.paypulse.live"
+const configuredLiveApiBaseUrl =
+  import.meta.env.VITE_DRPAY_LIVE_BACKEND_URL || ""
 const configuredSandboxApiBaseUrl =
   import.meta.env.VITE_DRPAY_SANDBOX_BACKEND_URL || ""
 const PAYMENT_ENVIRONMENT_SESSION_KEY = "drpay_payment_environment"
-const PAYMENT_ENVIRONMENT_PREFERENCE_KEY = "drpay_payment_environment_preference"
+const PAYMENT_ENVIRONMENT_PREFERENCE_KEY =
+  "drpay_payment_environment_preference"
 export type PaymentEnvironment = "production" | "sandbox"
 
 function getHostname() {
@@ -717,12 +714,8 @@ function getHostname() {
 
 function getHostnamePaymentEnvironment(): PaymentEnvironment | null {
   const hostname = getHostname()
-  if (hostname === "sandbox.paypulse.live")
-    return "sandbox"
-  if (
-    hostname === "paypulse.live" ||
-    hostname === "www.paypulse.live"
-  )
+  if (hostname === "sandbox.paypulse.live") return "sandbox"
+  if (hostname === "paypulse.live" || hostname === "www.paypulse.live")
     return "production"
   return null
 }
@@ -922,7 +915,9 @@ function getDeviceToken(email: string) {
 }
 
 export function hasTrustedDevice(email: string) {
-  return readStorageItem("local", `${VERIFIED_DEVICE_PREFIX}${email}`) === "true"
+  return (
+    readStorageItem("local", `${VERIFIED_DEVICE_PREFIX}${email}`) === "true"
+  )
 }
 
 export function getLastMerchantEmail() {
@@ -1039,7 +1034,8 @@ async function backendRequest<T>(
       "Live transactions are disabled because the PayPulse backend is not configured.",
     )
   const session = getSession()
-  if (!session) throw new ApiError("A verified PayPulse session is required", 401)
+  if (!session)
+    throw new ApiError("A verified PayPulse session is required", 401)
   const response = await apiFetch(`${apiBaseUrl.replace(/\/$/, "")}${path}`, {
     ...options,
     headers: {
@@ -1097,8 +1093,8 @@ export type CustomerPaymentHistoryItem = {
 
 export async function requestCustomerOtp(
   email: string,
-): Promise<{ challengeId: string; message: string }> {
-  return publicRequest<{ challengeId: string; message: string }>(
+): Promise<{ challengeId: string message: string }> {
+  return publicRequest<{ challengeId: string message: string }>(
     "/v1/customer/auth/request-otp",
     {
       method: "POST",
@@ -1128,9 +1124,7 @@ export async function verifyCustomerOtp(
   return sessionFromResponse(response, email)
 }
 
-export async function getCustomerPaymentHistory(): Promise<
-  CustomerPaymentHistoryItem[]
-> {
+export async function getCustomerPaymentHistory(): Promise<CustomerPaymentHistoryItem[]> {
   const response = await backendRequest<{
     payments: CustomerPaymentHistoryItem[]
   }>("/v1/customer/payment-history")
@@ -1172,7 +1166,7 @@ export async function login(
 }
 
 export async function setupAdminMfa(accessToken: string) {
-  return publicRequest<{ secret: string; provisioningUri: string }>(
+  return publicRequest<{ secret: string provisioningUri: string }>(
     "/v1/auth/admin/mfa/setup",
     {
       method: "POST",
@@ -1199,7 +1193,7 @@ export async function verifyAdminMfa(
 }
 
 export async function inspectAdminInvitation(token: string) {
-  return publicRequest<{ email: string; role: AdminLoginChallenge["role"] }>(
+  return publicRequest<{ email: string role: AdminLoginChallenge["role"] }>(
     "/v1/auth/admin/invitation/inspect",
     {
       method: "POST",
@@ -1248,7 +1242,7 @@ function saveMerchantSession(
 }
 
 export async function requestDeviceOtp(email: string) {
-  return publicRequest<{ challengeId: string; message: string }>(
+  return publicRequest<{ challengeId: string message: string }>(
     "/v1/auth/device/otp/request",
     {
       method: "POST",
@@ -1301,7 +1295,7 @@ export type RegistrationDocumentType = "business_registration" | "identity_front
 export async function requestMerchantRegistrationOtp(
   input: MerchantRegistrationInput,
 ) {
-  return publicRequest<{ challengeId: string; message: string }>(
+  return publicRequest<{ challengeId: string message: string }>(
     "/v1/auth/registration/otp/request",
     {
       method: "POST",
@@ -1315,7 +1309,7 @@ export async function verifyMerchantRegistrationOtp(
   challengeId: string,
   code: string,
 ) {
-  return publicRequest<{ email: string; status: "verified" }>(
+  return publicRequest<{ email: string status: "verified" }>(
     "/v1/auth/registration/otp/verify",
     {
       method: "POST",
@@ -1331,7 +1325,7 @@ export async function submitMerchantRegistration(
   pin: string,
   kybConsent: true,
 ) {
-  return publicRequest<{ email: string; status: "pending_review" }>(
+  return publicRequest<{ email: string status: "pending_review" }>(
     "/v1/auth/registration/submit",
     {
       method: "POST",
@@ -1374,7 +1368,7 @@ export async function uploadMerchantRegistrationDocument(
       body: file,
     },
   )
-  return publicRequest<{ uploaded: true; documentType: string }>(
+  return publicRequest<{ uploaded: true documentType: string }>(
     "/v1/auth/registration/documents/complete",
     {
       method: "POST",
@@ -1520,10 +1514,13 @@ export async function loginWithGoogleCredential(
   challengeId: string,
   credential: string,
 ): Promise<ProviderSignInResult> {
-  const response = await publicRequest<ProviderSignInResponse>("/v1/auth/google/login", {
-    method: "POST",
-    body: JSON.stringify({ challengeId, credential }),
-  })
+  const response = await publicRequest<ProviderSignInResponse>(
+    "/v1/auth/google/login",
+    {
+      method: "POST",
+      body: JSON.stringify({ challengeId, credential }),
+    },
+  )
   return resolveProviderSignIn(response)
 }
 
@@ -1554,10 +1551,13 @@ export async function loginWithTelegramToken(
   challengeId: string,
   idToken: string,
 ): Promise<ProviderSignInResult> {
-  const response = await publicRequest<ProviderSignInResponse>("/v1/auth/telegram/login", {
-    method: "POST",
-    body: JSON.stringify({ challengeId, idToken }),
-  })
+  const response = await publicRequest<ProviderSignInResponse>(
+    "/v1/auth/telegram/login",
+    {
+      method: "POST",
+      body: JSON.stringify({ challengeId, idToken }),
+    },
+  )
   return resolveProviderSignIn(response)
 }
 
@@ -1569,13 +1569,16 @@ export async function loginWithPasskey(): Promise<ProviderSignInResult> {
   const credential = await startAuthentication({
     optionsJSON: challenge.options,
   })
-  const response = await publicRequest<ProviderSignInResponse>("/v1/auth/passkey/verify", {
-    method: "POST",
-    body: JSON.stringify({
-      challengeId: challenge.challengeId,
-      credential,
-    }),
-  })
+  const response = await publicRequest<ProviderSignInResponse>(
+    "/v1/auth/passkey/verify",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        challengeId: challenge.challengeId,
+        credential,
+      }),
+    },
+  )
   return resolveProviderSignIn(response)
 }
 
@@ -1596,7 +1599,7 @@ export async function linkGoogleIdentity(
   challengeId: string,
   credential: string,
 ) {
-  return backendRequest<{ linked: true; alreadyLinked?: boolean }>(
+  return backendRequest<{ linked: true alreadyLinked?: boolean }>(
     "/v1/security/auth-methods/google",
     { method: "POST", body: JSON.stringify({ challengeId, credential }) },
   )
@@ -1610,7 +1613,7 @@ export function createTelegramLinkChallenge() {
 }
 
 export function linkTelegramIdentity(challengeId: string, idToken: string) {
-  return backendRequest<{ linked: true; alreadyLinked?: boolean }>(
+  return backendRequest<{ linked: true alreadyLinked?: boolean }>(
     "/v1/security/auth-methods/telegram",
     { method: "POST", body: JSON.stringify({ challengeId, idToken }) },
   )
@@ -1741,7 +1744,7 @@ export async function markMerchantNotificationRead(id: string) {
 }
 
 export async function markAllMerchantNotificationsRead() {
-  return backendRequest<{ updated: number; unreadCount: number }>(
+  return backendRequest<{ updated: number unreadCount: number }>(
     "/v1/notifications/inbox/read-all",
     { method: "POST" },
   )
@@ -1875,13 +1878,13 @@ function toTransaction(
         ? "AF"
         : type.includes("DOWNLINE_COMMISSION")
           ? "DC"
-        : type.includes("DISBURSEMENT")
-          ? "TX"
-          : type.includes("DEPOSIT")
-            ? "DP"
-            : item.channel === "QR Ph checkout"
-              ? "QR"
-              : "PL",
+          : type.includes("DISBURSEMENT")
+            ? "TX"
+            : type.includes("DEPOSIT")
+              ? "DP"
+              : item.channel === "QR Ph checkout"
+                ? "QR"
+                : "PL",
     color: ["lime", "blue", "peach", "violet", "mint"][
       index % 5
     ] as Transaction["color"],
@@ -1976,8 +1979,8 @@ export async function getMerchantDownline(): Promise<MerchantDownline> {
 export async function setMerchantDownlineCommissionRate(
   email: string,
   rate: number,
-): Promise<{ email: string; commissionRate: number }> {
-  return backendRequest<{ email: string; commissionRate: number }>(
+): Promise<{ email: string commissionRate: number }> {
+  return backendRequest<{ email: string commissionRate: number }>(
     `/v1/merchant/downline/${encodeURIComponent(email)}/rate`,
     {
       method: "PUT",
@@ -2007,9 +2010,7 @@ export async function getPublicMaintenanceStatus(): Promise<MerchantMaintenanceS
 }
 
 export async function getAdminMaintenanceMode(): Promise<MerchantMaintenanceStatus> {
-  return backendRequest<MerchantMaintenanceStatus>(
-    "/v1/admin/maintenance-mode",
-  )
+  return backendRequest<MerchantMaintenanceStatus>("/v1/admin/maintenance-mode")
 }
 
 export async function setAdminMaintenanceMode(
@@ -2059,13 +2060,7 @@ export type AdminReconciliationCase = {
   externalStatus: string
   internalId: string | null
   internalReference: string | null
-  status:
-    | "matched"
-    | "amount_mismatch"
-    | "currency_mismatch"
-    | "status_mismatch"
-    | "unmatched_suspense"
-    | "provider_retry"
+  status: "matched" | "amount_mismatch" | "currency_mismatch" | "status_mismatch" | "unmatched_suspense" | "provider_retry"
   details: Record<string, unknown>
   createdBy: string | null
   createdAt: string
@@ -2174,7 +2169,7 @@ export async function getAdminApprovalRequests(
 export async function reviewAdminApprovalRequest(
   id: string,
   decision: "approve" | "reject",
-): Promise<{ id: string; status: "approved" | "rejected"; reviewedBy: string }> {
+): Promise<{ id: string status: "approved" | "rejected" reviewedBy: string }> {
   return backendRequest(
     `/v1/admin/approval-requests/${encodeURIComponent(id)}/${decision}`,
     { method: "POST" },
@@ -2184,7 +2179,7 @@ export async function reviewAdminApprovalRequest(
 export async function inviteAdminStaff(
   email: string,
   role: "finance" | "compliance" | "auditor",
-): Promise<{ email: string; role: string; expiresInHours: number }> {
+): Promise<{ email: string role: string expiresInHours: number }> {
   return backendRequest("/v1/admin/staff/invitations", {
     method: "POST",
     body: JSON.stringify({ email, role }),
@@ -2196,15 +2191,13 @@ export async function getAdminStaff(): Promise<AdminStaffMember[]> {
 }
 
 export async function disableAdminStaff(email: string) {
-  return backendRequest<{ email: string; status: "disabled" }>(
+  return backendRequest<{ email: string status: "disabled" }>(
     `/v1/admin/staff/${encodeURIComponent(email)}/disable`,
     { method: "POST" },
   )
 }
 
-export async function getAdminReconciliationCases(): Promise<
-  AdminReconciliationCase[]
-> {
+export async function getAdminReconciliationCases(): Promise<AdminReconciliationCase[]> {
   return backendRequest("/v1/admin/reconciliation/cases")
 }
 
@@ -2213,14 +2206,14 @@ export async function getAdminSuspenseItems(): Promise<AdminSuspenseItem[]> {
 }
 
 export async function claimAdminSuspenseItem(id: string) {
-  return backendRequest<{ id: string; ownerEmail: string }>(
+  return backendRequest<{ id: string ownerEmail: string }>(
     `/v1/admin/reconciliation/suspense/${encodeURIComponent(id)}/claim`,
     { method: "POST" },
   )
 }
 
 export async function resolveAdminSuspenseItem(id: string, note: string) {
-  return backendRequest<{ id: string; status: "resolved" }>(
+  return backendRequest<{ id: string status: "resolved" }>(
     `/v1/admin/reconciliation/suspense/${encodeURIComponent(id)}/resolve`,
     {
       method: "POST",
@@ -2250,7 +2243,7 @@ export async function uploadAdminBankCsv(file: File) {
 
 export async function runAdminSwiftPayReconciliation() {
   return backendRequest<{
-    cases: { status: string; count: number }[]
+    cases: { status: string count: number }[]
     scannedAt: string
   }>("/v1/admin/reconciliation/swiftpay/scan", { method: "POST" })
 }
@@ -2349,16 +2342,16 @@ export async function getAdminMerchantAccounts(): Promise<AdminMerchantAccount[]
 export async function activateAdminMerchantAccounts(
   emails: string[],
 ): Promise<{
-  activatedEmails: string[];
-  activationEmailFailureCount: number;
+  activatedEmails: string[]
+  activationEmailFailureCount: number
 }> {
   const activatedEmails: string[] = []
   let activationEmailFailureCount = 0
   for (let start = 0; start < emails.length; start += 100) {
     try {
       const result = await backendRequest<{
-        activatedEmails: string[];
-        activationEmailFailureCount?: number;
+        activatedEmails: string[]
+        activationEmailFailureCount?: number
       }>("/v1/admin/merchants/activate", {
         method: "POST",
         body: JSON.stringify({ emails: emails.slice(start, start + 100) }),
@@ -2379,7 +2372,7 @@ export async function activateAdminMerchantAccounts(
 
 export async function activateAdminMerchantDownline(
   email: string,
-): Promise<{ email: string; downlineManuallyEnabled: boolean }> {
+): Promise<{ email: string downlineManuallyEnabled: boolean }> {
   return backendRequest(
     `/v1/admin/merchants/${encodeURIComponent(email)}/downline/activate`,
     { method: "POST" },
@@ -2389,7 +2382,7 @@ export async function activateAdminMerchantDownline(
 export async function updateAdminMerchantUsdtWallet(
   email: string,
   address: string,
-): Promise<{ address: string | null; network: string }> {
+): Promise<{ address: string | null network: string }> {
   return backendRequest(
     `/v1/admin/merchants/${encodeURIComponent(email)}/usdt-wallet`,
     {
@@ -2437,7 +2430,7 @@ export async function getAdminUsdtWithdrawalRequests(): Promise<UsdtWithdrawalRe
 export async function reviewAdminUsdtWithdrawalRequest(
   id: string,
   decision: "completed" | "rejected",
-  input: { transactionId?: string; reason?: string },
+  input: { transactionId?: string reason?: string },
 ): Promise<AdminActionResult<UsdtWithdrawalRequest>> {
   return submitAdminApprovalAction<UsdtWithdrawalRequest>(
     "crypto_withdrawal_decision",
@@ -2474,7 +2467,7 @@ export async function getAdminMerchantWallet(
 
 export async function createAdminMerchantWalletAdjustment(
   email: string,
-  input: { amount: number; reason: string },
+  input: { amount: number reason: string },
 ): Promise<AdminActionResult<AdminMerchantWalletTransaction>> {
   return submitAdminApprovalAction<AdminMerchantWalletTransaction>(
     "merchant_wallet_adjustment",
@@ -2514,7 +2507,7 @@ export async function reviewAdminFloatingTransferRequest(
 
 export async function createAdminInternalWalletAdjustment(
   email: string,
-  input: { amount: number; reason: string },
+  input: { amount: number reason: string },
 ): Promise<AdminActionResult<InternalWalletAdjustment>> {
   return submitAdminApprovalAction<InternalWalletAdjustment>(
     "internal_wallet_adjustment",
@@ -2588,7 +2581,7 @@ export async function createAdminMerchantAccount(input: {
 
 export async function sendAdminMerchantInvitation(
   email: string,
-): Promise<{ email: string; invitationEmailStatus: "sent" }> {
+): Promise<{ email: string invitationEmailStatus: "sent" }> {
   return backendRequest(
     `/v1/admin/merchants/${encodeURIComponent(email)}/invitation`,
     { method: "POST" },
@@ -2597,7 +2590,7 @@ export async function sendAdminMerchantInvitation(
 
 export async function sendAdminMerchantIntegrationGuide(
   email: string,
-): Promise<{ email: string; integrationEmailStatus: "sent" }> {
+): Promise<{ email: string integrationEmailStatus: "sent" }> {
   return backendRequest(
     `/v1/admin/merchants/${encodeURIComponent(email)}/integration-guide`,
     { method: "POST" },
@@ -2616,18 +2609,15 @@ export async function updateAdminMerchantAccount(
     accountName: string
     accountNumber: string
   },
-): Promise<
-  AdminMerchantAccount & { activationEmailStatus?: "sent" | "failed" }
-> {
-  return backendRequest<
-    AdminMerchantAccount & { activationEmailStatus?: "sent" | "failed" }
-  >(
-    `/v1/admin/merchants/${encodeURIComponent(email)}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify(input),
-    },
-  )
+): Promise<AdminMerchantAccount & {
+  activationEmailStatus?: "sent" | "failed"
+}> {
+  return backendRequest<AdminMerchantAccount & {
+    activationEmailStatus?: "sent" | "failed"
+  }>(`/v1/admin/merchants/${encodeURIComponent(email)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  })
 }
 
 export async function getMerchantKyb(): Promise<{
@@ -2638,13 +2628,10 @@ export async function getMerchantKyb(): Promise<{
 }
 
 export async function saveMerchantKybProfile(
-  input: Omit<
-    KybProfile,
-    "status" | "reviewNotes" | "updatedAt" | "kybConsentGiven"
-  >,
+  input: Omit<KybProfile, "status" | "reviewNotes" | "updatedAt" | "kybConsentGiven">,
   kybConsent: true,
 ) {
-  return backendRequest<{ status: KybProfile["status"]; updatedAt: string }>(
+  return backendRequest<{ status: KybProfile["status"] updatedAt: string }>(
     "/v1/kyb",
     {
       method: "PUT",
@@ -2681,7 +2668,7 @@ export async function uploadKybDocument(documentType: string, file: File) {
   })
   if (!upload.ok)
     throw new Error(`Private document upload failed (${upload.status}).`)
-  return backendRequest<{ uploaded: true; documentType: string }>(
+  return backendRequest<{ uploaded: true documentType: string }>(
     "/v1/kyb/documents/complete",
     {
       method: "POST",
@@ -2763,7 +2750,7 @@ export async function getAdminKybDocumentUrl(
   email: string,
   documentType: string,
 ) {
-  return backendRequest<{ url: string; expiresInSeconds: number }>(
+  return backendRequest<{ url: string expiresInSeconds: number }>(
     `/v1/admin/kyb/${encodeURIComponent(email)}/documents/${encodeURIComponent(documentType)}/url`,
   )
 }
@@ -2793,6 +2780,34 @@ export async function createTransfer(input: {
       fullName: input.fullName,
       remarks: input.remarks,
       refundPaymentId: input.refundPaymentId,
+    }),
+  })
+}
+
+export async function payMerchantQr(input: {
+  amount: number
+  institutionCode: string
+  accountNumber: string
+  fullName: string
+  remarks: string
+  idempotencyKey: string
+  stepUpToken: string
+  merchantQr: MerchantPaymentFields
+}): Promise<TransferResult> {
+  return backendRequest<TransferResult>("/v1/disbursements/merchant-qr", {
+    method: "POST",
+    headers: {
+      "Idempotency-Key": input.idempotencyKey,
+      "X-Step-Up-Token": input.stepUpToken,
+    },
+    body: JSON.stringify({
+      amount: input.amount,
+      channel: "INSTAPAY",
+      institutionCode: input.institutionCode,
+      accountNumber: input.accountNumber,
+      fullName: input.fullName,
+      remarks: input.remarks,
+      merchantQr: input.merchantQr,
     }),
   })
 }

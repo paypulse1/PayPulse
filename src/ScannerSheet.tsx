@@ -1,200 +1,126 @@
-import { useEffect, useRef, useState } from "react"
-import {
-  AlertCircle,
-  Download,
-  LoaderCircle,
-  QrCode,
-  X,
-} from "lucide-react"
+import { useRef, useState } from "react"
+
+import { AlertCircle, Download, LoaderCircle, QrCode, X } from "lucide-react"
+
 import type { MerchantQrDetails, TransferQrDetails } from "./lib/transferQr"
+
 import { parseScannedQr } from "./lib/transferQr"
+
+import {
+  decodeScannerImage,
+  scannerImageError,
+  validateScannerImage,
+} from "./lib/scannerImage"
+
+import { useScannerCamera } from "./useScannerCamera"
+
 import QrPaymentDisplay from "./QrPaymentDisplay"
+
 import { Button, IconButton } from "./AppPrimitives"
+
 import AccessibleDialog from "./AccessibleDialog"
 
-function isQrDecodeMiss(error: unknown) {
-  if (!(error instanceof Error)) return false
-  return (
-    ["NotFoundException", "ChecksumException", "FormatException"].includes(
-      error.name,
-    ) ||
-    /no (?:multi.?format )?readers? (?:were )?able to detect/i.test(
-      error.message,
-    )
-  )
-}
-
-function isDetectedQrUnreadable(error: unknown) {
-  return (
-    error instanceof Error &&
-    ["ChecksumException", "FormatException"].includes(error.name)
-  )
-}
+import { MerchantQrPayment } from "./MerchantQrPayment"
 
 export function ScannerSheet({
   onClose,
+
   onTransferQr,
+  balance,
+  transferFeeFixed,
+  merchantEmail,
+  biometricEnabled,
+  onComplete,
 }: {
   onClose: () => void
+
   onTransferQr: (details: TransferQrDetails) => void
+  balance: number
+  transferFeeFixed: number
+  merchantEmail: string
+  biometricEnabled: boolean
+  onComplete: () => void
 }) {
   const videoRef = useRef<HTMLVideoElement>(null)
+
   const uploadRef = useRef<HTMLInputElement>(null)
+
   const [mode, setMode] = useState<"scan" | "merchant">("scan")
+
   const [cameraError, setCameraError] = useState("")
+
   const [cameraRetry, setCameraRetry] = useState(0)
+
   const [decodingUpload, setDecodingUpload] = useState(false)
+
   const [merchantQr, setMerchantQr] = useState<MerchantQrDetails | null>(null)
+
   const [merchantQrPayload, setMerchantQrPayload] = useState("")
+
   const [merchantQrAction, setMerchantQrAction] = useState("")
 
   function handlePayload(payload: string) {
     const scannedQr = parseScannedQr(payload)
+
     if (!scannedQr) {
       setCameraError(
         "This QR format is not recognized. Scan a QRPH P2P recipient code or QRPH P2M merchant code.",
       )
+
       return
     }
+
     if (scannedQr.type === "p2p") {
       onTransferQr(scannedQr.transfer)
+
       return
     }
+
     setMerchantQr(scannedQr.merchant)
+
     setMerchantQrPayload(payload)
+
     setMerchantQrAction("")
+
     setMode("merchant")
   }
 
-  useEffect(() => {
-    if (mode !== "scan" || decodingUpload || !videoRef.current) return
-    let active = true
-    let stopScanner: (() => void) | undefined
-    void import("@zxing/browser")
-      .then(({ BrowserQRCodeReader }) => {
-        if (!active || !videoRef.current) return
-        return new BrowserQRCodeReader().decodeFromConstraints(
-          { video: { facingMode: { ideal: "environment" } } },
-          videoRef.current,
-          (result, error) => {
-            if (!active) return
-            if (result) {
-              active = false
-              stopScanner?.()
-              setCameraError("")
-              handlePayload(result.getText())
-            } else if (isDetectedQrUnreadable(error)) {
-              setCameraError(
-                "The camera could not read the QR code. Improve the lighting, hold the phone steady, and try again.",
-              )
-            }
-          },
-        )
-      })
-      .then((controls) => {
-        if (!controls) return
-        if (active) stopScanner = () => controls.stop()
-        else controls.stop()
-      })
-      .catch((error: unknown) => {
-        if (!active) return
-        if (
-          error instanceof DOMException &&
-          (error.name === "NotAllowedError" ||
-            error.name === "PermissionDeniedError")
-        ) {
-          setCameraError(
-            "Camera access was denied. Allow camera permission for PayPulse in your device settings, then try again.",
-          )
-        } else if (
-          error instanceof DOMException &&
-          error.name === "NotFoundError"
-        ) {
-          setCameraError(
-            "No camera was found on this device. You can still upload a QR image.",
-          )
-        } else if (
-          error instanceof DOMException &&
-          error.name === "NotReadableError"
-        ) {
-          setCameraError(
-            "The camera is already in use by another app. Close it and try again.",
-          )
-        } else {
-          setCameraError(
-            error instanceof Error
-              ? error.message
-              : "Camera access is unavailable. You can still upload a QR image.",
-          )
-        }
-      })
-    return () => {
-      active = false
-      stopScanner?.()
-    }
-  }, [mode, decodingUpload, cameraRetry])
+  useScannerCamera({
+    videoRef,
+
+    enabled: mode === "scan" && !decodingUpload,
+
+    retry: cameraRetry,
+
+    onPayload: handlePayload,
+
+    onError: setCameraError,
+  })
 
   async function scanImage(file?: File) {
     if (!file) return
+
     setCameraError("")
-    if (!file.type.startsWith("image/")) {
-      setCameraError("Choose a valid image file containing a QR code.")
+
+    const validationError = validateScannerImage(file)
+
+    if (validationError) {
+      setCameraError(validationError)
+
       if (uploadRef.current) uploadRef.current.value = ""
+
       return
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setCameraError(
-        "This image is larger than 10 MB. Choose a smaller QR image.",
-      )
-      if (uploadRef.current) uploadRef.current.value = ""
-      return
-    }
+
     setDecodingUpload(true)
-    const imageUrl = URL.createObjectURL(file)
+
     try {
-      const image = new Image()
-      image.src = imageUrl
-      await image.decode()
-      if (
-        !image.naturalWidth ||
-        !image.naturalHeight ||
-        image.naturalWidth * image.naturalHeight > 24_000_000
-      ) {
-        throw new Error(
-          "This image is too large to scan safely. Choose an image under 24 megapixels.",
-        )
-      }
-      const { BrowserQRCodeReader } = await import("@zxing/browser")
-      const reader = new BrowserQRCodeReader()
-      let result
-      try {
-        result = await reader.decodeFromImageElement(image)
-      } catch {
-        const canvas = document.createElement("canvas")
-        const scale = Math.max(
-          1,
-          Math.min(3, 1600 / Math.max(image.naturalWidth, image.naturalHeight)),
-        )
-        canvas.width = Math.round(image.naturalWidth * scale)
-        canvas.height = Math.round(image.naturalHeight * scale)
-        const context = canvas.getContext("2d")
-        if (!context) throw new Error("Could not prepare the uploaded image.")
-        context.imageSmoothingEnabled = false
-        context.drawImage(image, 0, 0, canvas.width, canvas.height)
-        result = reader.decodeFromCanvas(canvas)
-      }
-      handlePayload(result.getText())
+      handlePayload(await decodeScannerImage(file))
     } catch (error) {
-      setCameraError(
-        isQrDecodeMiss(error)
-          ? "No QR code was found in that image."
-          : error instanceof Error
-            ? `Could not read the uploaded QR: ${error.message}`
-            : "Could not read the uploaded QR.",
-      )
+      setCameraError(scannerImageError(error))
     } finally {
-      URL.revokeObjectURL(imageUrl)
       setDecodingUpload(false)
+
       if (uploadRef.current) uploadRef.current.value = ""
     }
   }
@@ -239,6 +165,7 @@ export function ScannerSheet({
                   className="camera-retry"
                   onClick={() => {
                     setCameraError("")
+
                     setCameraRetry((retry) => retry + 1)
                   }}
                 >
@@ -268,6 +195,16 @@ export function ScannerSheet({
               Upload a QR
             </Button>
           </>
+        ) : merchantQr?.payment && !merchantQr.unsupportedReason ? (
+          <MerchantQrPayment
+            merchant={merchantQr}
+            balance={balance}
+            transferFeeFixed={transferFeeFixed}
+            merchantEmail={merchantEmail}
+            biometricEnabled={biometricEnabled}
+            onComplete={onComplete}
+            onDone={onClose}
+          />
         ) : (
           <div className="merchant-qr-details">
             <span className="merchant-qr-icon">
@@ -305,8 +242,8 @@ export function ScannerSheet({
               )}
             </dl>
             <p>
-              Open GCash to review and authorize this payment. You can also
-              scan the QR with any supported banking app.
+              Open GCash to review and authorize this payment. You can also scan
+              the QR with any supported banking app.
             </p>
             <QrPaymentDisplay
               value={merchantQrPayload}
@@ -319,13 +256,13 @@ export function ScannerSheet({
                   if (navigator.share) {
                     await navigator.share({
                       title: "QRPH merchant payment",
+
                       text: merchantQrPayload,
                     })
                   } else {
                     await navigator.clipboard.writeText(merchantQrPayload)
-                    setMerchantQrAction(
-                      "QRPH payment code copied.",
-                    )
+
+                    setMerchantQrAction("QRPH payment code copied.")
                   }
                 } catch {
                   setMerchantQrAction(
@@ -341,9 +278,13 @@ export function ScannerSheet({
               variant="secondary"
               onClick={() => {
                 setMerchantQr(null)
+
                 setMerchantQrPayload("")
+
                 setMerchantQrAction("")
+
                 setCameraError("")
+
                 setMode("scan")
               }}
             >

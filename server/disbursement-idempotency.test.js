@@ -39,4 +39,23 @@ describe("disbursement idempotency replay", () => {
       disbursementReplayMatches(existingTransfer, { ...request, ...changed }),
     ).toBe(false)
   })
+
+  it("compares merchant payment information", () => {
+    const merchantInformation = { merchantId: "M1", institutionCode: "BANK" }
+    const stored = {
+      ...existingTransfer,
+      merchant_information: merchantInformation,
+    }
+    const merchantRequest = { ...request, merchantInformation }
+    expect(disbursementReplayMatches(stored, merchantRequest)).toBe(true)
+    expect(
+      disbursementReplayMatches(stored, {
+        ...merchantRequest,
+        merchantInformation: { ...merchantInformation, merchantId: "M2" },
+      }),
+    ).toBe(false)
+    expect(disbursementReplayMatches(existingTransfer, merchantRequest)).toBe(
+      false,
+    )
+  })
 })

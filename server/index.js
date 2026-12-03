@@ -743,6 +743,41 @@ function requiredEnvironment() {
   return missing
 }
 
+function parseMerchantQrInformation(value) {
+  if (!value || typeof value !== "object") return null
+  const clean = (input, max) => {
+    if (input === undefined || input === null || input === "") return undefined
+    if (typeof input !== "string") return null
+    const trimmed = input.trim()
+    return trimmed.length <= max ? trimmed : null
+  }
+  const required = {
+    merchantId: clean(value.merchantId, 64),
+    merchantCreditAccountNumber: clean(value.merchantCreditAccountNumber, 64),
+    proxyNotifyFlag: clean(value.proxyNotifyFlag, 8),
+    merchantCategoryCode: clean(value.merchantCategoryCode, 4),
+  }
+  if (Object.values(required).some((item) => !item)) return null
+  if (!/^\d{4}$/.test(required.merchantCategoryCode)) return null
+  const optional = {
+    storeLabel: clean(value.storeLabel, 25),
+    loyaltyNumber: clean(value.loyaltyNumber, 25),
+    referenceLabel: clean(value.referenceLabel, 35),
+    terminalLabel: clean(value.terminalLabel, 25),
+    additionalAcquirerInformation: clean(
+      value.additionalAcquirerInformation,
+      256,
+    ),
+  }
+  if (Object.values(optional).some((item) => item === null)) return null
+  return {
+    ...required,
+    ...Object.fromEntries(
+      Object.entries(optional).filter(([, item]) => item !== undefined),
+    ),
+  }
+}
+
 function transferSecurityFingerprint(email, body, idempotencyKey) {
   const amount = formatMinorUnits(parseMinorUnits(body?.amount))
   const channel = typeof body?.channel === "string" ? body.channel : ""
@@ -768,6 +803,10 @@ function transferSecurityFingerprint(email, body, idempotencyKey) {
   ]
   if (typeof body?.refundPaymentId === "string" && body.refundPaymentId)
     fields.push(body.refundPaymentId)
+  if (body?.merchantQr) {
+    const merchant = parseMerchantQrInformation(body.merchantQr)
+    fields.push(merchant ? JSON.stringify(merchant) : "invalid-merchant")
+  }
   return createHmac("sha256", jwtSecretValue)
     .update(JSON.stringify(fields))
     .digest("hex")
@@ -3087,6 +3126,7 @@ async function initializeDatabase() {
       ON disbursements (idempotency_key)
       WHERE merchant_email IS NULL;
     ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS refund_payment_id UUID REFERENCES payment_links(id);
+ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS merchant_information JSONB;
     ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS refund_ledger_reversed_at TIMESTAMPTZ;
     ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS transfer_fee NUMERIC(18, 2) NOT NULL DEFAULT 0 CHECK (transfer_fee >= 0);
     ALTER TABLE platform_fee_ledger DROP CONSTRAINT IF EXISTS platform_fee_ledger_source_type_check;
@@ -12980,7 +13020,21 @@ app.get("/v1/payment-links/:code", async (req, res) => {
   }
 })
 
-app.post("/v1/disbursements", transferLimiter, async (req, res) => {
+const handleDisbursement = async (req, res) => {
+  const merchantQrRoute = req.path === "/v1/disbursements/merchant-qr"
+  const merchantInformation = merchantQrRoute
+    ? parseMerchantQrInformation(req.body?.merchantQr)
+    : null
+  if (merchantQrRoute && !merchantInformation)
+    return res
+      .status(400)
+      .json({ error: "This QR Ph code is missing merchant payment details." })
+  if (!merchantQrRoute && req.body?.merchantQr)
+    return res.status(400).json({ error: "Use the merchant payment route." })
+  if (merchantQrRoute && (req.body?.channel !== "INSTAPAY" || req.body?.refundPaymentId))
+    return res
+      .status(400)
+      .json({ error: "QR Ph merchant payments are sent through InstaPay." })
   const amountMinor = tryParseMinorUnits(req.body?.amount)
   const amount =
     amountMinor === null ? Number.NaN : minorUnitsToNumber(amountMinor)
@@ -13068,6 +13122,7 @@ app.post("/v1/disbursements", transferLimiter, async (req, res) => {
         fullName,
         remarks,
         refundPaymentId,
+        merchantInformation,
       })
     ) {
       return res.status(409).json({
@@ -13123,9 +13178,10 @@ app.post("/v1/disbursements", transferLimiter, async (req, res) => {
         "The security confirmation does not match this transfer. Verify again.",
     })
   }
-  const institutions = institutionCache.get(channel)
-  let selectedInstitution =
-    institutions?.expiresAt > Date.now()
+  const institutions = merchantInformation ? null : institutionCache.get(channel)
+  let selectedInstitution = merchantInformation
+    ? { code: institutionCode }
+    : institutions?.expiresAt > Date.now()
       ? institutions.items.find((item) => item.code === institutionCode)
       : null
   if (!selectedInstitution) {
@@ -13195,7 +13251,8 @@ app.post("/v1/disbursements", transferLimiter, async (req, res) => {
     remarks,
   ]
   if (refundPaymentId) requestFingerprintFields.push(refundPaymentId)
-  const requestFingerprint = createHmac("sha256", jwtSecretValue)
+  if (merchantInformation)
+    requestFingerprintFields.push(JSON.stringify(merchantInformation)) = createHmac("sha256", jwtSecretValue)
     .update(JSON.stringify(requestFingerprintFields))
     .digest("hex")
   const activeRequest = await pool.query(
@@ -13320,8 +13377,8 @@ app.post("/v1/disbursements", transferLimiter, async (req, res) => {
     merchantReferenceNo = await reserveTransactionReference(client)
     await client.query(
       `INSERT INTO disbursements
-       (id, idempotency_key, merchant_reference_no, amount, transfer_fee, channel, institution_code, recipient_name, recipient_account_number, remarks, request_fingerprint, status, merchant_email, refund_payment_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'REQUESTING', $12, $13)`,
+       (id, idempotency_key, merchant_reference_no, amount, transfer_fee, channel, institution_code, recipient_name, recipient_account_number, remarks, request_fingerprint, status, merchant_email, refund_payment_id, merchant_information)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'REQUESTING', $12, $13, $14)`,
       [
         id,
         idempotencyKey,
@@ -13336,6 +13393,7 @@ app.post("/v1/disbursements", transferLimiter, async (req, res) => {
         requestFingerprint,
         req.merchantEmail,
         refundPaymentId || null,
+        merchantInformation ? JSON.stringify(merchantInformation) : null,
       ],
     )
     await client.query("COMMIT")
@@ -13357,10 +13415,14 @@ app.post("/v1/disbursements", transferLimiter, async (req, res) => {
       body: {
         merchantReferenceNo,
         channel,
-        type: "P2P",
+        type: merchantInformation ? "P2M" : "P2P",
         institutionCode,
         creditInformation: { amount, remarks },
-        recipientInformation: { accountNumber, fullName },
+        recipientInformation: {
+          accountNumber,
+          fullName,
+          ...(merchantInformation && { merchantInformation }),
+        },
       },
     })
     data = result.data
@@ -13404,7 +13466,9 @@ app.post("/v1/disbursements", transferLimiter, async (req, res) => {
   return res
     .status(202)
     .json({ id: data.id, referenceNo: merchantReferenceNo, status, message })
-})
+}
+app.post("/v1/disbursements", transferLimiter, handleDisbursement)
+app.post("/v1/disbursements/merchant-qr", transferLimiter, handleDisbursement)
 
 app.use((req, res, next) => {
   if (
