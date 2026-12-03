@@ -32,7 +32,7 @@ function stage(overrides: Partial<Props> = {}) {
     onError: vi.fn(),
     pin: "",
     onPinChange: vi.fn(),
-    onSubmit: vi.fn(),
+    onComplete: vi.fn(),
     onForgotPin: vi.fn(),
     onUseDifferentEmail: vi.fn(),
     providerVerified: false,
@@ -53,7 +53,7 @@ function stage(overrides: Partial<Props> = {}) {
 
 describe("merchant MPIN sign-in", () => {
   it("retains one secure native input, four masked slots and keyboard/autofill support", () => {
-    const { root, elements, props } = stage({ pin: "12" })
+    const { root, elements } = stage({ pin: "12" })
     const input = elements.find(
       (node) => node.props.className === "auth-mpin-input",
     )!
@@ -71,9 +71,10 @@ describe("merchant MPIN sign-in", () => {
     expect(html.match(/class="is-filled"/g)).toHaveLength(2)
     expect(html).toContain('class="auth-mpin-slots" aria-hidden="true"')
     expect(html).toContain('aria-label="MPIN keypad"')
-    expect(elements.find((node) => node.type === "form")!.props.onSubmit).toBe(
-      props.onSubmit,
-    )
+    expect(
+      typeof elements.find((node) => node.type === "form")!.props.onSubmit,
+    ).toBe("function")
+    expect(html).not.toContain("Sign in with MPIN")
   })
 
   it("sanitizes typed or pasted values and limits the MPIN to four digits", () => {
@@ -86,6 +87,19 @@ describe("merchant MPIN sign-in", () => {
     }) => void
     change({ target: { value: "a1 2-345" } })
     expect(props.onPinChange).toHaveBeenCalledWith("1234")
+    expect(props.onComplete).toHaveBeenCalledWith("1234")
+    expect(props.onComplete).toHaveBeenCalledTimes(1)
+  })
+
+  it("automatically triggers submission when 4 digits are filled via keypad", () => {
+    const { elements, props } = stage({ pin: "123" })
+    const four = elements.find(
+      (node) => node.props["aria-label"] === "Enter 4",
+    )!
+    const enterFour = four.props.onClick as () => void
+    enterFour()
+    expect(props.onPinChange).toHaveBeenCalledWith("1234")
+    expect(props.onComplete).toHaveBeenCalledWith("1234")
   })
 
   it("appends keypad digits and deletes only the last digit without submitting", () => {
@@ -103,7 +117,24 @@ describe("merchant MPIN sign-in", () => {
     deleteLast()
     expect(props.onPinChange).toHaveBeenNthCalledWith(1, "120")
     expect(props.onPinChange).toHaveBeenNthCalledWith(2, "1")
-    expect(props.onSubmit).not.toHaveBeenCalled()
+    expect(props.onComplete).not.toHaveBeenCalled()
+  })
+
+  it("does not submit an unchanged MPIN or submit again on form enter", () => {
+    const { elements, props } = stage({ pin: "1234" })
+    const input = elements.find(
+      (node) => node.props.className === "auth-mpin-input",
+    )!
+    const change = input.props.onChange as (event: {
+      target: { value: string }
+    }) => void
+    change({ target: { value: "12345" } })
+    const preventDefault = vi.fn()
+    const submit = elements.find((node) => node.type === "form")!.props
+      .onSubmit as (event: { preventDefault: () => void }) => void
+    submit({ preventDefault })
+    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(props.onComplete).not.toHaveBeenCalled()
   })
 
   it("disables input, keypad and recovery while a sign-in is pending", () => {

@@ -4,7 +4,6 @@ import {
   AlertCircle,
   Delete,
   Fingerprint,
-  KeyRound,
   LoaderCircle,
   Lock,
   ShieldCheck,
@@ -199,7 +198,7 @@ export function PinSignInStage({
   onError,
   pin,
   onPinChange,
-  onSubmit,
+  onComplete,
   onForgotPin,
   onUseDifferentEmail,
   providerVerified,
@@ -214,7 +213,7 @@ export function PinSignInStage({
   onTelegramToken: (challengeId: string, idToken: string) => Promise<void>
   onError: (message: string) => void
   onPinChange: (pin: string) => void
-  onSubmit: (event: FormEvent) => void
+  onComplete: (pin: string) => void
   onForgotPin: () => void
   onUseDifferentEmail: () => void
   providerVerified: boolean
@@ -223,9 +222,21 @@ export function PinSignInStage({
   const deviceVerified =
     providerVerified || hasTrustedDevice(email.trim().toLowerCase())
 
+  const handlePinChange = (value: string) => {
+    if (busy) return
+    const nextPin = value.replace(/\D/g, "").slice(0, 4)
+    if (nextPin === pin) return
+    onPinChange(nextPin)
+    if (nextPin.length === 4) onComplete(nextPin)
+  }
+
   return (
     <div className="auth-pin-stage">
-      <form className="auth-mpin-form" onSubmit={onSubmit} aria-busy={busy}>
+      <form
+        className="auth-mpin-form"
+        onSubmit={(event) => event.preventDefault()}
+        aria-busy={busy}
+      >
         <div className="auth-device-status">
           <span className="auth-device-status-icon" aria-hidden="true">
             <ShieldCheck size={20} />
@@ -268,9 +279,7 @@ export function PinSignInStage({
               maxLength={4}
               autoComplete="one-time-code"
               value={pin}
-              onChange={(event) =>
-                onPinChange(event.target.value.replace(/\D/g, "").slice(0, 4))
-              }
+              onChange={(event) => handlePinChange(event.target.value)}
               disabled={busy}
               required
               aria-invalid={Boolean(error)}
@@ -290,8 +299,23 @@ export function PinSignInStage({
             </span>
           </span>
         </label>
-        <p className="auth-mpin-help" id="signin-pin-help">
-          Use the keypad below. Keyboard and paste entry are also supported.
+        <p className="auth-mpin-help" id="signin-pin-help" aria-live="polite">
+          {busy ? (
+            <span className="auth-mpin-busy-text">
+              <LoaderCircle
+                className="spin"
+                size={14}
+                style={{
+                  display: "inline-block",
+                  verticalAlign: "middle",
+                  marginRight: "6px",
+                }}
+              />
+              Signing in with MPIN…
+            </span>
+          ) : (
+            "Use the keypad below. Keyboard and paste entry are also supported."
+          )}
         </p>
         {error && <InlineError id="signin-error" message={error} />}
         <div className="auth-mpin-keypad" role="group" aria-label="MPIN keypad">
@@ -302,7 +326,7 @@ export function PinSignInStage({
               key={digit}
               aria-label={`Enter ${digit}`}
               disabled={busy || pin.length === 4}
-              onClick={() => onPinChange(`${pin}${digit}`.slice(0, 4))}
+              onClick={() => handlePinChange(`${pin}${digit}`)}
             >
               {digit}
             </button>
@@ -313,7 +337,7 @@ export function PinSignInStage({
             className="auth-mpin-key"
             aria-label="Enter 0"
             disabled={busy || pin.length === 4}
-            onClick={() => onPinChange(`${pin}0`.slice(0, 4))}
+            onClick={() => handlePinChange(`${pin}0`)}
           >
             0
           </button>
@@ -322,24 +346,11 @@ export function PinSignInStage({
             className="auth-mpin-key auth-mpin-delete"
             aria-label="Delete last MPIN digit"
             disabled={busy || !pin}
-            onClick={() => onPinChange(pin.slice(0, -1))}
+            onClick={() => handlePinChange(pin.slice(0, -1))}
           >
             <Delete size={22} aria-hidden="true" />
           </button>
         </div>
-        <Button
-          type="submit"
-          disabled={busy || pin.length !== 4}
-          icon={
-            busy ? (
-              <LoaderCircle className="spin" size={17} />
-            ) : (
-              <KeyRound size={17} />
-            )
-          }
-        >
-          {busy ? "Signing in…" : "Sign in with MPIN"}
-        </Button>
         {supportsBiometricLogin() && hasBiometricLogin(email) && (
           <Button
             type="button"

@@ -115,20 +115,29 @@ export default function MerchantSignIn({
     }
   }
 
-  async function submitPin(event: FormEvent) {
-    event.preventDefault()
+  async function submitPin(pinToSubmit: string) {
+    if (pinToSubmit.length !== 4 || busy) return
+    const normalizedEmail = email.trim().toLowerCase()
+    const emailInput = document.createElement("input")
+    emailInput.type = "email"
+    emailInput.required = true
+    emailInput.value = normalizedEmail
+    if (!emailInput.checkValidity()) {
+      setPin("")
+      setError("Enter a valid merchant email.")
+      return
+    }
     setBusy(true)
     setError("")
     try {
-      const normalizedEmail = email.trim().toLowerCase()
       const session = providerStepUp
         ? await completeProviderLoginWithPin(
             providerStepUp.email,
             providerStepUp.provider,
             providerStepUp.challengeId,
-            pin,
+            pinToSubmit,
           )
-        : await loginWithPin(normalizedEmail, pin)
+        : await loginWithPin(normalizedEmail, pinToSubmit)
       onAuthenticated(session)
     } catch (requestError) {
       setPin("")
@@ -375,7 +384,7 @@ export default function MerchantSignIn({
           emailReadOnly={Boolean(providerStepUp)}
           pin={pin}
           onPinChange={setPin}
-          onSubmit={(event) => void submitPin(event)}
+          onComplete={(completedPin) => void submitPin(completedPin)}
           onForgotPin={() => void sendOtp()}
           onUseDifferentEmail={() => {
             setStage("email")
