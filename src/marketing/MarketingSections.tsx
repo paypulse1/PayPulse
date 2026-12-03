@@ -298,8 +298,9 @@ export function DownloadSection() {
             Make room for <span>clearer payments.</span>
           </h2>
           <p>
-            Get the PayPulse Android app from Google Play or download the APK
-            directly. You can also sign in to your merchant workspace on the web.
+            Join the PayPulse Google Play internal test if you are an invited
+            tester, or download the APK directly. You can also sign in to your
+            merchant workspace on the web.
           </p>
           <div className="drpay-cta-actions">
             <MarketingLink link={downloadLinks.apk} className="drpay-button drpay-button-light">

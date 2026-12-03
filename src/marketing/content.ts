@@ -142,7 +142,7 @@ export const securityPoints: IconCard[] = [
 
 export const downloadLinks = {
   apk: { href: APP_ROUTES.androidLiveApk, label: "Download PayPulse Live APK", download: "paypulse-live.apk" },
-  play: { href: APP_ROUTES.androidAppListing, label: "Get it on Google Play", external: true },
+  play: { href: APP_ROUTES.androidAppListing, label: "Join Google Play testing", external: true },
   signIn: { href: APP_ROUTES.merchantSignIn, label: "Already have an account? Sign in" },
 } satisfies Record<string, LinkItem>
 
@@ -159,7 +159,7 @@ export const footerColumns: { title: string; links: LinkItem[] }[] = [
     links: [
       { href: APP_ROUTES.merchantSignIn, label: "Merchant sign-in" },
       downloadLinks.apk,
-      { href: APP_ROUTES.androidAppListing, label: "Google Play", external: true },
+      { href: APP_ROUTES.androidAppListing, label: "Google Play testing", external: true },
     ],
   },
   {

@@ -105,7 +105,7 @@ export default function MarketingNavigation() {
               rel="noopener noreferrer"
               onClick={closeMobileMenu}
             >
-              Get it on Google Play <ArrowRight size={15} aria-hidden="true" />
+              Join Google Play testing <ArrowRight size={15} aria-hidden="true" />
             </a>
           </div>
         </div>

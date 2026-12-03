@@ -18,10 +18,10 @@ test("customer history has an isolated route", () => {
   assert.equal(APP_ROUTES.customer, "/customer")
 })
 
-test("marketing Android app links use the public Google Play listing", () => {
+test("marketing Android app links use the PayPulse Live internal test", () => {
   assert.equal(
     APP_ROUTES.androidAppListing,
-    "https://play.google.com/store/apps/details?id=ph.drpays.merchant.public&pcampaignid=web_share",
+    "https://play.google.com/apps/testing/com.paypulse.live",
   )
   assert.equal(APP_ROUTES.androidLiveApk, "/drpay-live.apk")
 })

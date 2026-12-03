@@ -13,7 +13,7 @@ export const APP_ROUTES = {
     import.meta.env.VITE_DRPAY_MERCHANT_SIGNIN_URL ||
     "https://paypulse.live/login",
   androidAppListing:
-    "https://play.google.com/store/apps/details?id=ph.drpays.merchant.public&pcampaignid=web_share",
+    "https://play.google.com/apps/testing/com.paypulse.live",
   androidLiveApk: "/drpay-live.apk",
   capabilities: "#capabilities",
   workflow: "#workflow",

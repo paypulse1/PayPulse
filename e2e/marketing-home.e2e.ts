@@ -74,7 +74,7 @@ test.describe("marketing homepage at a mobile viewport", () => {
     const bounds = await panel.boundingBox()
     expect((bounds?.y ?? 0) + (bounds?.height ?? 0)).toBeLessThanOrEqual(320)
     await expect.poll(() => panel.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
-    const download = panel.getByRole("link", { name: "Get it on Google Play" })
+    const download = panel.getByRole("link", { name: "Join Google Play testing" })
     await download.focus()
     await expect(download).toBeInViewport()
     await page.keyboard.press("Escape")
@@ -125,9 +125,9 @@ test.describe("marketing homepage at a mobile viewport", () => {
       await expect(link).toBeInViewport()
     }
     await expect(panel.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", /\/login/)
-    const playStoreLink = panel.getByRole("link", { name: "Get it on Google Play" })
+    const playStoreLink = panel.getByRole("link", { name: "Join Google Play testing" })
     await expect(playStoreLink).toBeVisible()
-    await expect(playStoreLink).toHaveAttribute("href", /play\.google\.com\/store\/apps\/details/)
+    await expect(playStoreLink).toHaveAttribute("href", "https://play.google.com/apps/testing/com.paypulse.live")
     await expect(playStoreLink).toHaveAttribute("target", "_blank")
     await expect(playStoreLink).toHaveAttribute("rel", "noopener noreferrer")
 
@@ -191,9 +191,9 @@ test("marketing homepage presents the PayPulse transfer flow", async ({
   ])
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", {
-      name: "Get it on Google Play",
+      name: "Join Google Play testing",
     }),
-  ).toHaveAttribute("href", /play\.google\.com\/store\/apps\/details/)
+  ).toHaveAttribute("href", "https://play.google.com/apps/testing/com.paypulse.live")
   const apkLinks = page.getByRole("link", { name: "Download PayPulse Live APK" })
   await expect(apkLinks).toHaveCount(3)
   for (const apkLink of await apkLinks.all()) {
