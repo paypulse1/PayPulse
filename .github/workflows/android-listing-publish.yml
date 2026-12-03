@@ -46,3 +46,31 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check "google-auth[requests]>=2,<3"
           python3 android/publish_to_play.py --update-listing
+
+  publish-live-icon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Update live Play icon
+        env:
+          ANDROID_APPLICATION_ID: com.paypulse.live
+        run: |
+          python3 -m pip install --disable-pip-version-check "google-auth[requests]>=2,<3"
+          python3 -m unittest discover -s android -p test_publish_play_icon.py
+          python3 android/publish_to_play.py --update-icon

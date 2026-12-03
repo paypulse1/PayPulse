@@ -208,6 +208,35 @@ def publish_store_listing(
         )
 
 
+def publish_store_icon(session: AuthorizedSession, edit_url: str, edit_id: str) -> None:
+    locale = "en-US"
+    icon = Path(__file__).parent / "play-listing" / locale / "assets" / "icon.png"
+    if not icon.is_file():
+        raise FileNotFoundError(f"Missing Play app icon: {icon}")
+    images_url = (
+        f"{edit_url}/{quote(edit_id, safe='')}/listings/{locale}/icon"
+    )
+    response = session.get(images_url, timeout=60)
+    response.raise_for_status()
+    if response.json().get("images"):
+        response = session.delete(images_url, timeout=60)
+        response.raise_for_status()
+    upload_listing_image(session, edit_id, locale, "icon", icon)
+    response = session.post(
+        f"{edit_url}/{quote(edit_id, safe='')}:commit",
+        params={
+            "changesNotSentForReview": "true",
+            "changesInReviewBehavior": "ERROR_IF_IN_REVIEW",
+        },
+        timeout=60,
+    )
+    if not response.ok:
+        raise RuntimeError(
+            "Google Play icon commit failed with HTTP "
+            f"{response.status_code}: {response.text[:2000]}"
+        )
+
+
 def main() -> None:
     if PACKAGE_NAME not in SUPPORTED_PACKAGE_NAMES:
         raise RuntimeError(f"Unsupported Android application ID: {PACKAGE_NAME}")
@@ -215,11 +244,13 @@ def main() -> None:
     checking_production = len(sys.argv) == 2 and sys.argv[1] == "--check-production"
     promoting_existing_release = len(sys.argv) == 3 and sys.argv[1] == "--promote-existing"
     updating_listing = len(sys.argv) == 2 and sys.argv[1] == "--update-listing"
+    updating_icon = len(sys.argv) == 2 and sys.argv[1] == "--update-icon"
     publishing_closed_test = len(sys.argv) == 2 and sys.argv[1] == "--publish-closed-test"
     if (
         not checking_production
         and not promoting_existing_release
         and not updating_listing
+        and not updating_icon
         and not publishing_closed_test
         and len(sys.argv) != 2
     ):
@@ -228,13 +259,14 @@ def main() -> None:
             "   or: publish_to_play.py --promote-existing android-prod-vMAJOR.MINOR.PATCH\n"
             "   or: publish_to_play.py --check-production\n"
             "   or: publish_to_play.py --update-listing\n"
+            "   or: publish_to_play.py --update-icon\n"
             "   or: publish_to_play.py --publish-closed-test"
         )
 
     if updating_listing:
         localized_listings = load_store_listings()
 
-    if checking_production or updating_listing or publishing_closed_test:
+    if checking_production or updating_listing or updating_icon or publishing_closed_test:
         version_name = ""
     elif promoting_existing_release:
         if PACKAGE_NAME == "ph.drpays.merchant.public":
@@ -447,6 +479,10 @@ def main() -> None:
             f"Published {PACKAGE_NAME} version {version_name} ({version_code}) "
             "to the alpha closed-testing track."
         )
+        return
+    elif updating_icon:
+        publish_store_icon(session, edit_url, edit_id)
+        print(f"Updated {PACKAGE_NAME} en-US Play icon; changes are not sent for review.")
         return
     elif updating_listing:
         publish_store_listing(

@@ -182,7 +182,7 @@ export function verifyAndroidIcons(androidAppDir) {
   const mainDir = path.join(androidAppDir, "src", "main")
   const resDir = path.join(mainDir, "res")
   const manifestPath = path.join(mainDir, "AndroidManifest.xml")
-  const rel = (file) => path.relative(androidAppDir, file)
+  const rel = (file) => path.relative(androidAppDir, file).split(path.sep).join("/")
 
   const checkPng = (file, expectedSize, label) => {
     checkedFiles += 1

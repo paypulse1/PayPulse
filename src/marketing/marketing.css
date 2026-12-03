@@ -176,6 +176,10 @@
   box-shadow: var(--mk-shadow-sm);
 }
 
+.drpay-home main section[id] {
+  scroll-margin-block-start: 88px;
+}
+
 .drpay-nav {
   display: flex;
   align-items: center;

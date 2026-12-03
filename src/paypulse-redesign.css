@@ -439,9 +439,12 @@
   box-shadow: none;
   backdrop-filter: none;
 }
-.app-stage .bottom-nav button { min-height: 56px; gap: 4px; border-radius: 12px; color: var(--muted); }
+.app-stage .bottom-nav button { min-height: 56px; gap: 4px; border-radius: 12px; color: #536176; }
 .app-stage .bottom-nav button > .nav-icon { width: 40px; height: 30px; border: 0; background: transparent; }
 .app-stage .bottom-nav small { font-size: 12px; font-weight: 700; line-height: 1.3; }
+.app-stage .bottom-nav button:not(.active) > small { color: #536176; }
+.app-stage .all-access-header p,
+.app-stage .all-access-header .profile-back-button { color: #536176; }
 .app-stage .bottom-nav button.active:not(.pay-tab) { background: #eaf0ff; color: var(--link); }
 .app-stage .bottom-nav button.active:not(.pay-tab) > .nav-icon { border: 0; background: transparent; }
 .app-stage .bottom-nav .pay-tab { transform: none; }

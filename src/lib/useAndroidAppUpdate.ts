@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Capacitor } from "@capacitor/core"
+import { findAndroidApk } from "./androidReleaseAssets"
 
 export type AvailableAppUpdate = {
   version: string
@@ -48,7 +49,6 @@ export function useAndroidAppUpdate() {
         const tagVersionPattern = isLiveApp
           ? /^android-live-v(\d+\.\d+\.\d+)$/
           : /^android-v(\d+\.\d+\.\d+)$/
-        const assetName = isLiveApp ? "drpay-live.apk" : "drpay.apk"
         const response = await fetch(
           "https://api.github.com/repos/paypulse1/PayPulse/releases?per_page=100",
           {
@@ -73,10 +73,10 @@ export function useAndroidAppUpdate() {
             !candidate.draft &&
             !candidate.prerelease &&
             tagPattern.test(candidate.tag_name || "") &&
-            candidate.assets?.some((asset) => asset.name === assetName),
+            findAndroidApk(candidate.assets, isLiveApp),
         )
         const versionMatch = tagVersionPattern.exec(release?.tag_name || "")
-        const apk = release?.assets?.find((asset) => asset.name === assetName)
+        const apk = findAndroidApk(release?.assets, isLiveApp)
         if (!active || !versionMatch || !apk?.browser_download_url) return
         const downloadUrl = new URL(apk.browser_download_url)
         if (

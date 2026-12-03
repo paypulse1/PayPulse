@@ -169,6 +169,8 @@ jobs:
           mkdir -p release
           cp android/app/build/outputs/apk/release/app-release.apk release/drpay.apk
           cp android/app/build/outputs/bundle/release/app-release.aab release/drpay.aab
+          cp android/app/build/outputs/apk/release/app-release.apk release/paypulse.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab release/paypulse.aab
 
       - name: Publish Android artifacts to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -178,3 +180,5 @@ jobs:
           files: |
             release/drpay.apk
             release/drpay.aab
+            release/paypulse.apk
+            release/paypulse.aab

@@ -11,6 +11,12 @@ async function mockMerchantApi(page: Page) {
         email: "merchant@example.com",
         role: "merchant",
       },
+      "/v1/merchant/access": {
+        accessLevel: "full",
+        accountStatus: "active",
+        kybStatus: "APPROVED",
+        reviewNotes: null,
+      },
       "/v1/wallet/balance": {
         balance: 0,
         availableBalance: 0,

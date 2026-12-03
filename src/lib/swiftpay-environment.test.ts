@@ -1,5 +1,16 @@
 import assert from "node:assert/strict"
-import { afterEach, test, vi } from "vitest"
+import { afterEach, beforeEach, test, vi } from "vitest"
+
+beforeEach(() => {
+  for (const storageName of ["localStorage", "sessionStorage"] as const) {
+    const values = new Map<string, string>()
+    vi.stubGlobal(storageName, {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    })
+  }
+})
 
 afterEach(() => {
   vi.unstubAllEnvs()

@@ -38,7 +38,9 @@ for (const width of [320, 440, 1280]) {
     const app = page.locator(".mobile-app")
     const nav = page.getByRole("navigation", { name: "App navigation" })
     await expectContained(page, app)
-    await expect(app).toHaveCSS("background-color", "rgb(243, 247, 252)")
+    const expectedBackground =
+      width <= 600 ? "rgb(245, 247, 251)" : "rgb(243, 247, 252)"
+    await expect(app).toHaveCSS("background-color", expectedBackground)
     if (width === 440) {
       await page.evaluate(() => document.fonts.ready)
       await finishEntranceAnimations(page)
@@ -258,31 +260,38 @@ test("verified-device MPIN keypad preserves real approval and clears rejected in
   await expect(
     page.getByRole("heading", { name: "Welcome back" }),
   ).toBeVisible()
-  const submit = page.getByRole("button", {
+  await expect(page.getByRole("button", {
     name: "Sign in with MPIN",
     exact: true,
-  })
-  await expect(submit).toBeDisabled()
+  })).toHaveCount(0)
   for (const digit of ["1", "2", "3"])
     await page
       .getByRole("button", { name: `Enter ${digit}`, exact: true })
       .click()
   await page.getByRole("button", { name: "Delete last MPIN digit" }).click()
-  for (const digit of ["3", "4"])
-    await page
-      .getByRole("button", { name: `Enter ${digit}`, exact: true })
-      .click()
-  await expect(page.getByLabel("Four-digit MPIN")).toHaveValue("1234")
-  await expect(submit).toBeEnabled()
+  await page.getByRole("button", { name: "Enter 3", exact: true }).click()
+  await expect(page.getByLabel("Four-digit MPIN")).toHaveValue("123")
   expect(signIns).toBe(0)
   await finishEntranceAnimations(page)
   await page.screenshot({
     path: testInfo.outputPath("mpin.png"),
     fullPage: true,
   })
-  await submit.click()
+  await page.getByRole("button", { name: "Enter 4", exact: true }).click()
   await expect(page.getByRole("alert")).toContainText("Incorrect MPIN.")
   await expect(page.getByLabel("Four-digit MPIN")).toHaveValue("")
-  await expect(submit).toBeDisabled()
   expect(signIns).toBe(1)
+
+  await page.getByLabel("Four-digit MPIN").fill("1234")
+  await expect.poll(() => signIns).toBe(2)
+  await expect(page.getByLabel("Four-digit MPIN")).toHaveValue("")
+  await expect(page.getByRole("alert")).toContainText("Incorrect MPIN.")
+
+  await page.getByLabel("Merchant email").fill("invalid-email")
+  await page.getByLabel("Four-digit MPIN").fill("1234")
+  await expect(page.getByRole("alert")).toContainText(
+    "Enter a valid merchant email.",
+  )
+  await expect(page.getByLabel("Four-digit MPIN")).toHaveValue("")
+  expect(signIns).toBe(2)
 })

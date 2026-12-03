@@ -2,7 +2,7 @@
  * PayPulse — Google Play Store Asset Generator
  *
  * Generates brand-consistent fintech artwork for Google Play:
- *   - icon.png               512×512    App icon (gradient + PayPulse pulse mark)
+ *   - icon.png               512×512    App icon (PayPulse mark on white)
  *   - feature-graphic.png    1024×500   Feature banner (split-panel layout)
  *   - phone-screenshot-N.png 1080×1920  Framed screenshots with callout text
  *
@@ -23,6 +23,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
 import { Resvg } from "@resvg/resvg-js"
+import { brandIconPng } from "../../scripts/generate-android-brand-icons.mjs"
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -84,26 +85,6 @@ async function renderPng(svg, outputPath) {
 // ---------------------------------------------------------------------------
 // SVG builders
 // ---------------------------------------------------------------------------
-
-/**
- * App icon — 512×512
- * Full-bleed gradient background with the PayPulse mark centred.
- */
-async function buildAppIcon(markDataUri) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-       width="512" height="512" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#0D2B5E"/>
-      <stop offset=".55" stop-color="#2457EB"/>
-      <stop offset="1"   stop-color="#167E9E"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" fill="url(#bg)"/>
-  <circle cx="430" cy="82" r="90" fill="#5AE1D2" opacity=".12"/>
-  <image x="72" y="72" width="368" height="368" href="${markDataUri}"/>
-</svg>`
-}
 
 /**
  * Feature graphic — 1024×500
@@ -223,9 +204,9 @@ console.log("\n🎨  PayPulse — Generating Google Play assets…\n")
 const markUri = await dataUri(path.join(publicDir, "paypulse-mark.png"), "image/png")
 
 // App icon
-await renderPng(
-  await buildAppIcon(markUri),
+await writeFile(
   path.join(assetsDir, "icon.png"),
+  brandIconPng(await readFile(path.join(publicDir, "paypulse-mark.png")), 512, "square"),
 )
 
 // Phone screenshots (up to 4)

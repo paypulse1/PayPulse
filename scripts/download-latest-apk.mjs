@@ -9,7 +9,9 @@ const repository =
   process.env.DRPAY_GITHUB_RELEASE_REPOSITORY?.trim() || "paypulse1/PayPulse"
 const destination = process.argv[2] || "public/drpay.apk"
 const isLiveApk = destination.endsWith("drpay-live.apk")
-const assetName = isLiveApk ? "drpay-live.apk" : "drpay.apk"
+const assetNames = isLiveApk
+  ? ["paypulse-live.apk", "drpay-live.apk"]
+  : ["paypulse.apk", "drpay.apk"]
 const releaseTagPattern = isLiveApk
   ? /^android-live-v\d+\.\d+\.\d+$/
   : /^android-v\d+\.\d+\.\d+$/
@@ -73,9 +75,11 @@ try {
       !draft &&
       !prerelease &&
       releaseTagPattern.test(tag || "") &&
-      assets?.some(({ name }) => name === assetName),
+      assets?.some(({ name }) => assetNames.includes(name)),
   )
-  const asset = release?.assets?.find(({ name }) => name === assetName)
+  const asset = assetNames
+    .map((name) => release?.assets?.find((candidate) => candidate.name === name))
+    .find(Boolean)
   if (!asset?.url || !Number.isSafeInteger(asset.size)) {
     if (await hasValidApk(destination)) {
       console.warn(

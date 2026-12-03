@@ -74,7 +74,7 @@ test.describe("marketing homepage at a mobile viewport", () => {
     const bounds = await panel.boundingBox()
     expect((bounds?.y ?? 0) + (bounds?.height ?? 0)).toBeLessThanOrEqual(320)
     await expect.poll(() => panel.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
-    const download = panel.getByRole("link", { name: "Download app" })
+    const download = panel.getByRole("link", { name: "Get it on Google Play" })
     await download.focus()
     await expect(download).toBeInViewport()
     await page.keyboard.press("Escape")
@@ -125,7 +125,11 @@ test.describe("marketing homepage at a mobile viewport", () => {
       await expect(link).toBeInViewport()
     }
     await expect(panel.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", /\/login/)
-    await expect(panel.getByRole("link", { name: "Download app" })).toBeVisible()
+    const playStoreLink = panel.getByRole("link", { name: "Get it on Google Play" })
+    await expect(playStoreLink).toBeVisible()
+    await expect(playStoreLink).toHaveAttribute("href", /play\.google\.com\/store\/apps\/details/)
+    await expect(playStoreLink).toHaveAttribute("target", "_blank")
+    await expect(playStoreLink).toHaveAttribute("rel", "noopener noreferrer")
 
     await panel.getByRole("link", { name: "Getting started" }).focus()
     await page.keyboard.press("Escape")
@@ -146,6 +150,13 @@ test.describe("marketing homepage at a mobile viewport", () => {
     await expect(
       page.getByRole("heading", { name: "A considered start. A clearer day." }),
     ).toBeInViewport()
+    const headerBounds = await page.getByRole("banner").boundingBox()
+    const headingBounds = await page
+      .getByRole("heading", { name: "A considered start. A clearer day." })
+      .boundingBox()
+    expect(headingBounds?.y).toBeGreaterThanOrEqual(
+      (headerBounds?.y ?? 0) + (headerBounds?.height ?? 0),
+    )
   })
 })
 
@@ -160,6 +171,38 @@ test("marketing homepage presents the PayPulse transfer flow", async ({
   await expect(
     page.getByRole("link", { name: /Go to merchant sign[- ]in/i }),
   ).toHaveAttribute("href", /\/login/)
+
+  const sectionLinks = page.locator(".drpay-nav-links a")
+  await expect(sectionLinks).toHaveCount(3)
+  expect(
+    await sectionLinks.evaluateAll((links) =>
+      links.map((link) => {
+        const target = document.querySelector(link.getAttribute("href") ?? "")
+        return {
+          label: link.textContent?.trim(),
+          targetExists: target !== null,
+        }
+      }),
+    ),
+  ).toEqual([
+    { label: "Payment methods", targetExists: true },
+    { label: "Platform", targetExists: true },
+    { label: "Getting started", targetExists: true },
+  ])
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", {
+      name: "Get it on Google Play",
+    }),
+  ).toHaveAttribute("href", /play\.google\.com\/store\/apps\/details/)
+  const apkLinks = page.getByRole("link", { name: "Download PayPulse Live APK" })
+  await expect(apkLinks).toHaveCount(3)
+  for (const apkLink of await apkLinks.all()) {
+    await expect(apkLink).toHaveAttribute("href", "/drpay-live.apk")
+    await expect(apkLink).toHaveAttribute("download", "paypulse-live.apk")
+  }
+  await expect(
+    page.getByText(/Track incoming payments, review account activity/),
+  ).toBeVisible()
 
   const transferScreens = page.locator(".drpay-phone-frame img")
   await expect(transferScreens).toHaveCount(2)

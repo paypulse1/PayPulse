@@ -165,6 +165,8 @@ jobs:
       - name: Prepare release artifacts
         run: |
           mkdir -p release
+          cp android/app/build/outputs/apk/release/app-release.apk release/paypulse-public.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab release/paypulse-public.aab
           cp android/app/build/outputs/apk/release/app-release.apk release/drpay-public.apk
           cp android/app/build/outputs/bundle/release/app-release.aab release/drpay-public.aab
 
@@ -174,5 +176,7 @@ jobs:
           name: PayPulse Public ${{ github.ref_name }}
           generate_release_notes: true
           files: |
+            release/paypulse-public.apk
+            release/paypulse-public.aab
             release/drpay-public.apk
             release/drpay-public.aab

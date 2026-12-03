@@ -13,7 +13,7 @@ export type LinkItem = {
   href: string
   label: string
   external?: boolean
-  download?: boolean
+  download?: boolean | string
 }
 
 export type IconCard = {
@@ -23,8 +23,8 @@ export type IconCard = {
 }
 
 export const navigationLinks: LinkItem[] = [
-  { href: "#capabilities", label: "Platform" },
   { href: "#channels", label: "Payment methods" },
+  { href: "#capabilities", label: "Platform" },
   { href: "#how", label: "Getting started" },
 ]
 
@@ -123,7 +123,7 @@ export const securityPoints: IconCard[] = [
   {
     title: "Verified-device sign-in",
     description:
-      "A new device is confirmed with a one-time email code before it can open your merchant workspace.",
+      "Verify new devices by email before they can access your merchant workspace.",
     icon: MailCheck,
   },
   {
@@ -141,8 +141,8 @@ export const securityPoints: IconCard[] = [
 ]
 
 export const downloadLinks = {
-  apk: { href: APP_ROUTES.androidLiveApk, label: "Download PayPulse Live APK", download: true },
-  play: { href: APP_ROUTES.androidAppListing, label: "Also available on Google Play", external: true },
+  apk: { href: APP_ROUTES.androidLiveApk, label: "Download PayPulse Live APK", download: "paypulse-live.apk" },
+  play: { href: APP_ROUTES.androidAppListing, label: "Get it on Google Play", external: true },
   signIn: { href: APP_ROUTES.merchantSignIn, label: "Already have an account? Sign in" },
 } satisfies Record<string, LinkItem>
 

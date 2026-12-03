@@ -4,15 +4,7 @@ import { signInAsMerchant } from "./support/merchant-session"
 
 const NAV_LABELS = ["Home", "Wallet", "Collect", "Transfer", "Profile"]
 const NAV_TABS = ["Home", "Wallet", "Transfer", "Profile"]
-const QUICK_ACTION_LABELS = [
-  "Collect",
-  "Transfer",
-  "Scan QR",
-  "Activity",
-  "Crypto",
-  "Pendings",
-  "All access",
-]
+const QUICK_ACTION_LABELS = ["Collect", "Transfer", "Scan QR", "Activity"]
 
 function appNavigation(page: Page) {
   return page.getByRole("navigation", { name: "App navigation" })
@@ -51,6 +43,7 @@ async function expectDecorativeIcons(container: Locator) {
 }
 
 async function expectAxeClean(page: Page, selector: string) {
+  await expect(page.locator(selector).first()).toBeVisible()
   await page.evaluate(() =>
     Promise.all(
       document
@@ -112,7 +105,11 @@ test.describe("menu accessibility", () => {
     expect(await accessibleNames(quickButtons)).toEqual(QUICK_ACTION_LABELS)
     await expectDecorativeIcons(quickActions)
 
-    await quickActions.getByRole("button", { name: "All access" }).click()
+    await nav.getByRole("button", { name: "Profile", exact: true }).click()
+    await page
+      .getByRole("navigation", { name: "Profile settings" })
+      .getByRole("button", { name: /^All access:/ })
+      .click()
     const toolNavs = page.locator("nav.all-access-list")
     await expect(toolNavs.first()).toBeVisible()
     expect(await toolNavs.count()).toBeGreaterThan(0)
@@ -206,7 +203,18 @@ test.describe("menu accessibility", () => {
 
     await page.keyboard.press("Shift+Tab")
     await expectVisibleFocus(quickButtons.nth(QUICK_ACTION_LABELS.length - 2))
-    await quickButtons.last().focus()
+    await appNavigation(page)
+      .getByRole("button", { name: "Profile", exact: true })
+      .focus()
+    await expectVisibleFocus(
+      appNavigation(page).getByRole("button", { name: "Profile", exact: true }),
+    )
+    await page.keyboard.press("Enter")
+    const allAccess = page
+      .getByRole("navigation", { name: "Profile settings" })
+      .getByRole("button", { name: /^All access:/ })
+    await allAccess.focus()
+    await expectVisibleFocus(allAccess)
     await page.keyboard.press("Enter")
     const firstTool = page
       .locator("nav.all-access-list")
@@ -223,9 +231,12 @@ test.describe("menu accessibility", () => {
   test("menus have no axe WCAG A/AA violations", async ({ page }) => {
     await expectAxeClean(page, ".bottom-nav")
     await expectAxeClean(page, ".quick-actions")
+    await appNavigation(page)
+      .getByRole("button", { name: "Profile", exact: true })
+      .click()
     await page
-      .getByRole("region", { name: "Quick actions" })
-      .getByRole("button", { name: "All access" })
+      .getByRole("navigation", { name: "Profile settings" })
+      .getByRole("button", { name: /^All access:/ })
       .click()
     await expect(page.locator(".all-access-page")).toBeVisible()
     await expectAxeClean(page, ".all-access-page")

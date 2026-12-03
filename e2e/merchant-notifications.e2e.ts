@@ -30,6 +30,13 @@ test("merchant can verify a device and read inbox notifications", async ({
         email: "merchant@example.com",
         role: "merchant",
       }
+    } else if (url.pathname === "/v1/merchant/access") {
+      response = {
+        accessLevel: "full",
+        accountStatus: "active",
+        kybStatus: "APPROVED",
+        reviewNotes: null,
+      }
     } else if (url.pathname === "/v1/wallet/balance") {
       walletBalanceRequests += 1
       response = {
@@ -210,8 +217,12 @@ test("merchant can verify a device and read inbox notifications", async ({
     .getByRole("button", { name: "Home" })
     .click()
   await page
-    .getByRole("region", { name: "Home page" })
-    .getByRole("button", { name: "All access" })
+    .getByRole("navigation", { name: "App navigation" })
+    .getByRole("button", { name: "Profile" })
+    .click()
+  await page
+    .getByRole("navigation", { name: "Profile settings" })
+    .getByRole("button", { name: /^All access:/ })
     .click()
   await page.getByRole("button", { name: /Help center/ }).click()
   await expect(page.getByText("Guides and common questions")).toBeVisible()

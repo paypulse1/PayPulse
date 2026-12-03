@@ -185,8 +185,8 @@ export function ProductSection() {
             title="Your workspace,"
             accent="in your pocket."
           >
-            Pick who to pay, enter the amount, and confirm with your MPIN. Everything you
-            send and receive stays in one place.
+            Track incoming payments, review account activity, and send funds to
+            supported banks and wallets. Approve outgoing transfers with your MPIN.
           </SectionHeading>
           <ul className="drpay-product-points">
             {productHighlights.map((point) => (
@@ -276,8 +276,8 @@ export function SecuritySection() {
           title="Your account."
           accent="Protected at sign in."
         >
-          Every merchant session starts on a verified device and every transfer needs your
-          approval.
+          Verify new devices by email, then sign in using a supported method. Approve
+          every outgoing transfer with your MPIN.
         </SectionHeading>
         <IconCardGrid items={securityPoints} className="drpay-security-grid" />
         <a className="drpay-text-link drpay-security-link" href={APP_ROUTES.merchantSignIn}>
@@ -297,7 +297,10 @@ export function DownloadSection() {
           <h2 id="drpay-cta-title">
             Make room for <span>clearer payments.</span>
           </h2>
-          <p>Download the PayPulse app, or sign in to your merchant workspace on the web.</p>
+          <p>
+            Get the PayPulse Android app from Google Play or download the APK
+            directly. You can also sign in to your merchant workspace on the web.
+          </p>
           <div className="drpay-cta-actions">
             <MarketingLink link={downloadLinks.apk} className="drpay-button drpay-button-light">
               {downloadLinks.apk.label} <ArrowRight size={17} aria-hidden="true" />

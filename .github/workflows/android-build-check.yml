@@ -74,7 +74,7 @@ jobs:
 
       - name: Verify launcher icon resources
         run: |
-          pnpm exec vitest run scripts/verify-android-icons.test.mjs
+          pnpm exec vitest run scripts/verify-android-icons.test.mjs scripts/generate-android-brand-icons.test.mjs
           pnpm check:android-icons
 
       - name: Verify emulator matrix is within the supported API range

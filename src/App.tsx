@@ -71,6 +71,7 @@ import { DashboardLoading } from "./MerchantDashboardPrimitives"
 import MerchantHomeDashboard from "./MerchantHomeDashboard"
 import { MainnetUsdtWallet } from "./MainnetUsdtWallet"
 import { compareAppVersions, getPushReceivePermission } from "./merchantAppUtils"
+import { findAndroidApk } from "./lib/androidReleaseAssets"
 import { BiometricEnrollmentPrompt, SecuritySetupScreen } from "./MerchantSecurityPrompts"
 import { PaymentLinkSheet } from "./PaymentLinkSheet"
 import { PaymentSheet } from "./PaymentSheet"
@@ -222,12 +223,12 @@ export default function App({ route }: { route: AppViewRoute }) {
             !candidate.draft &&
             !candidate.prerelease &&
             /^android-v\d+\.\d+\.\d+$/.test(candidate.tag_name || "") &&
-            candidate.assets?.some((asset) => asset.name === "drpay.apk"),
+            findAndroidApk(candidate.assets, false),
         )
         const versionMatch = /^android-v(\d+\.\d+\.\d+)$/.exec(
           release?.tag_name || "",
         )
-        const apk = release?.assets?.find((asset) => asset.name === "drpay.apk")
+        const apk = findAndroidApk(release?.assets, false)
         if (!active || !versionMatch || !apk?.browser_download_url) return
         const downloadUrl = new URL(apk.browser_download_url)
         if (
