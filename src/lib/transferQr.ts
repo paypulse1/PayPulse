@@ -30,7 +30,7 @@ export type MerchantQrDetails = {
   reference?: string
 }
 
-export type ScannedQrPayload = { type: "p2p" transfer: TransferQrDetails } | {
+export type ScannedQrPayload = { type: "p2p"; transfer: TransferQrDetails } | {
   type: "p2m"
   merchant: MerchantQrDetails
 }
