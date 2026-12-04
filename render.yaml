@@ -225,7 +225,7 @@ services:
       corepack prepare pnpm@10.34.3 --activate &&
       pnpm install --frozen-lockfile &&
       pnpm typecheck &&
-      pnpm build
+      VITE_ENABLE_MERCHANT_INVOICES=false pnpm build
     staticPublishPath: dist
     domains:
       - paypulse.live

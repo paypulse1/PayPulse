@@ -8,6 +8,15 @@ import {
   timingSafeEqual,
 } from "node:crypto"
 import { reserveTransactionReference } from "./transaction-reference.js"
+import { merchantInvoiceSchema } from "./merchant-invoice-store.js"
+import { merchantFeeCutoverSchema } from "./merchant-invoice-cutover.js"
+import { merchantInvoiceRolloutGuardSchema } from "./merchant-invoice-rollout-guard.js"
+import { createMerchantInvoiceRouter } from "./merchant-invoice-routes.js"
+import { classifyCollectionForInvoice, recordInvoiceRefundTransition } from "./merchant-invoice-classification.js"
+import { observeInvoiceDisbursement, observeInvoicePaymentSuccess } from "./merchant-invoice-provider-time.js"
+import { merchantInvoiceFeatureFlags } from "./merchant-invoice-feature-flags.js"
+import { createMerchantInvoiceWorker } from "./merchant-invoice-worker.js"
+import { createMerchantInvoiceAdminRouter } from "./merchant-invoice-admin.js"
 import { PostgresRateLimitStore } from "./postgres-rate-limit-store.js"
 import { verifyPinWithAttemptLimit } from "./pin-attempts.js"
 import {
@@ -74,7 +83,10 @@ import { createAdminInvitationEmail } from "./admin-invitation-email.js"
 import { postBalancedJournal } from "./accounting.js"
 import { parseBankCsv } from "./bank-csv.js"
 import { createFloatingTransferRequest } from "./floating-transfers.js"
-import { disbursementReplayMatches } from "./disbursement-idempotency.js"
+import {
+  disbursementReplayMatches,
+  disbursementRequestFingerprint,
+} from "./disbursement-idempotency.js"
 import {
   createLedgerService,
   MAX_DOWNLINE_COMMISSION_PERCENT,
@@ -449,6 +461,10 @@ const telegramChatId = process.env.TELEGRAM_CHAT_ID
 const swiftPayAccessKey = process.env.SWIFTPAY_ACCESS_KEY
 const swiftPaySecretKey = process.env.SWIFTPAY_SECRET_KEY
 const swiftPayEnvironment = process.env.SWIFTPAY_ENV || "sandbox"
+const invoiceFeatures = merchantInvoiceFeatureFlags(process.env)
+if (swiftPayEnvironment === "production" &&
+    (process.env.MERCHANT_INVOICES_ENABLED === "true" || process.env.MERCHANT_INVOICE_WORKER_ENABLED === "true"))
+  console.warn("Merchant invoice API and worker are locked off in production.")
 const tatumApiKey = process.env.TATUM_API_KEY
 const tronGridApiKey = process.env.TRONGRID_API_KEY
 const tronUsdtNetwork = process.env.TRON_USDT_NETWORK || "disabled"
@@ -705,6 +721,8 @@ const notificationWorkerId = `${process.pid}:${randomUUID()}`
 
 function requiredEnvironment() {
   const missing = []
+  if (invoiceFeatures.worker && !invoiceFeatures.api)
+    missing.push("MERCHANT_INVOICES_ENABLED=true (required for invoice worker)")
   if (!process.env.DATABASE_URL) missing.push("DATABASE_URL")
   if (!authEmail) missing.push("DRPAY_MERCHANT_EMAIL")
   if (!superAdminEmail) missing.push("DRPAY_SUPER_ADMIN_EMAIL")
@@ -1452,6 +1470,12 @@ const {
   pool,
   queueSuccessfulTransaction,
   queueTransactionWebhook,
+  classifyCollectionForInvoice: invoiceFeatures.api
+    ? classifyCollectionForInvoice : null,
+  recordInvoiceRefundTransition: invoiceFeatures.api
+    ? recordInvoiceRefundTransition : null,
+  observeInvoiceRefundTransition: invoiceFeatures.api
+    ? (id, providerId, status) => observeInvoiceDisbursement(pool, swiftPayRequest, id, providerId, status) : null,
 })
 
 async function ensureMerchantReferralCode(email) {
@@ -1484,6 +1508,9 @@ const { updatePaymentLinkStatus } = createPaymentStateService({
   settleSuccessfulCollection,
   queueSuccessfulTransaction,
   queueTransactionWebhook,
+  observePaymentSuccess: invoiceFeatures.api
+    ? (id) => observeInvoicePaymentSuccess(pool, swiftPayPaymentRequest, id)
+    : null,
 })
 
 async function claimPendingOutboxRows(table, selectSql, values = []) {
@@ -2602,7 +2629,7 @@ async function initializeDatabase() {
       CHECK (source_type IN (
         'COLLECTION', 'DISBURSEMENT', 'ACTIVATION_FEE',
         'DISBURSEMENT_REVERSAL', 'DOWNLINE_COMMISSION',
-        'DOWNLINE_COMMISSION_REVERSAL', 'DOWNLINE_COMMISSION_RESTORATION'
+        'DOWNLINE_COMMISSION_REVERSAL', 'DOWNLINE_COMMISSION_RESTORATION', 'MERCHANT_INVOICE'
       ));
     CREATE TABLE IF NOT EXISTS merchant_wallet_adjustments (
       id UUID PRIMARY KEY,
@@ -3000,6 +3027,7 @@ async function initializeDatabase() {
     ALTER TABLE floating_transfer_requests
       ADD COLUMN IF NOT EXISTS transfer_fee NUMERIC(18, 2) NOT NULL DEFAULT 0 CHECK (transfer_fee >= 0);
     ALTER TABLE payment_links ADD COLUMN IF NOT EXISTS checkout_type TEXT NOT NULL DEFAULT 'PAYMENT_LINK';
+    ALTER TABLE payment_links ADD COLUMN IF NOT EXISTS reconciliation_attempt_at TIMESTAMPTZ;
     ALTER TABLE payment_links ADD COLUMN IF NOT EXISTS collection_amount_krw NUMERIC(18, 0);
     UPDATE payment_links
     SET collection_amount_krw = NULLIF(
@@ -3113,6 +3141,7 @@ async function initializeDatabase() {
       ON payment_request_notifications (next_attempt_at)
       WHERE sent_at IS NULL AND attempts < 8;
     ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS request_fingerprint TEXT;
+    ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS reconciliation_attempt_at TIMESTAMPTZ;
     ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS recipient_name TEXT;
     ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS recipient_account_number TEXT;
     ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS remarks TEXT;
@@ -3213,6 +3242,25 @@ ALTER TABLE disbursements ADD COLUMN IF NOT EXISTS merchant_information JSONB;
       ON disbursements (request_fingerprint)
       WHERE status IN ('REQUESTING', 'PENDING', 'OUTCOME_UNKNOWN');
   `)
+  if (invoiceFeatures.api) {
+    await pool.query(`ALTER TABLE payment_links
+      ADD COLUMN IF NOT EXISTS fee_success_observed_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS fee_success_occurred_at TIMESTAMPTZ`)
+    await pool.query(`ALTER TABLE disbursements
+      ADD COLUMN IF NOT EXISTS fee_refund_observed_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS fee_refund_occurred_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS fee_refund_reversal_observed_at TIMESTAMPTZ`)
+    await pool.query(merchantInvoiceSchema)
+    await pool.query(merchantFeeCutoverSchema)
+    await pool.query(merchantInvoiceRolloutGuardSchema)
+  } else {
+    const table = await pool.query("SELECT to_regclass('merchant_fee_cutover') AS name")
+    if (table.rows[0].name) {
+      const cutover = await pool.query("SELECT starts_at FROM merchant_fee_cutover WHERE singleton")
+      if (cutover.rowCount)
+        throw new Error("Merchant invoices cannot be disabled after a fee cutover has been scheduled.")
+    }
+  }
   await ensureMerchantRegistrationDocumentSchema(pool)
   await ensureMerchantKybDocumentSchema(pool)
   await pool.query(
@@ -6225,6 +6273,10 @@ app.get("/v1/maintenance-status", async (_req, res) => {
 })
 
 app.use("/v1/admin", requireAdminSession, requireAdminPermission)
+if (invoiceFeatures.api)
+  app.use("/v1/admin/merchant-fee-invoices", createMerchantInvoiceAdminRouter({
+    pool, prepareAdminApproval, consumeAdminApproval, recordAdminAuditEvent,
+  }))
 
 async function recordAdminAuditEvent(
   client,
@@ -7636,6 +7688,14 @@ app.post("/v1/admin/payment-links/:id/mark-paid", async (req, res) => {
   let payment
   try {
     await client.query("BEGIN")
+    if (invoiceFeatures.api) {
+      await client.query(
+        `SELECT account.email FROM merchant_accounts account
+         JOIN payment_links payment ON payment.merchant_email = account.email
+         WHERE payment.id = $1 FOR UPDATE OF account`,
+        [paymentId],
+      )
+    }
     const selected = await client.query(
       `SELECT id, merchant_email, customer_email, reference_no, title,
          amount::float8 AS amount, currency, status, created_at
@@ -7676,7 +7736,16 @@ app.post("/v1/admin/payment-links/:id/mark-paid", async (req, res) => {
          manually_paid_at AS "manuallyPaidAt", manual_paid_reason AS "manualPaidReason"`,
       [req.adminEmail, verificationNote, paymentId],
     )
-    await settleSuccessfulCollection(paymentId, client)
+    if (invoiceFeatures.api) {
+      await client.query(
+        `UPDATE payment_links SET fee_success_observed_at = COALESCE(fee_success_observed_at, NOW()),
+          fee_success_occurred_at = COALESCE(fee_success_occurred_at, NOW()) WHERE id = $1`,
+        [paymentId],
+      )
+      await settleSuccessfulCollection(paymentId, client, true)
+    } else {
+      await settleSuccessfulCollection(paymentId, client)
+    }
     await queueSuccessfulTransaction("PAYMENT", paymentId, client)
     await queueTransactionWebhook("PAYMENT", paymentId, client)
     await recordAdminAuditEvent(client, {
@@ -11565,6 +11634,60 @@ async function verifyMerchantPin(email, pin) {
   return verifyPinWithAttemptLimit(pool, email, pin, matchesPasswordHash)
 }
 
+async function verifyMerchantBiometric(email, secret, deviceToken) {
+  if (
+    typeof secret !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(secret) ||
+    typeof deviceToken !== "string" || !/^[A-Za-z0-9_-]{32,128}$/.test(deviceToken)
+  ) {
+    return { status: 400, error: "Biometric verification is unavailable. Use your MPIN instead." }
+  }
+  const deviceHash = deviceTokenHash(deviceToken)
+  const { rows } = await pool.query(
+    `SELECT credential.secret_hash
+     FROM merchant_accounts account
+     JOIN merchant_devices device ON device.email = account.email
+     JOIN merchant_biometric_credentials credential
+       ON credential.email = device.email
+       AND credential.device_token_hash = device.device_token_hash
+     WHERE account.email = $1 AND account.active = TRUE
+       AND device.device_token_hash = $2`,
+    [email, deviceHash],
+  )
+  const expectedHash = rows[0]?.secret_hash
+  const actualHash = Buffer.from(biometricSecretHash(secret), "hex")
+  const storedHash = typeof expectedHash === "string"
+    ? Buffer.from(expectedHash, "hex") : Buffer.alloc(0)
+  if (storedHash.length !== actualHash.length || !timingSafeEqual(storedHash, actualHash)) {
+    return { status: 403, error: "Biometric verification failed. Use your MPIN or try again." }
+  }
+  await pool.query(
+    `UPDATE merchant_biometric_credentials SET last_used_at = NOW()
+     WHERE email = $1 AND device_token_hash = $2`,
+    [email, deviceHash],
+  )
+  await pool.query(
+    `UPDATE merchant_devices SET last_used_at = NOW()
+     WHERE email = $1 AND device_token_hash = $2`,
+    [email, deviceHash],
+  )
+  return { status: 200 }
+}
+
+if (invoiceFeatures.api) {
+  app.use("/v1/merchant-invoices", createMerchantInvoiceRouter({
+    pool,
+    jwtSecret,
+    verifyPin: (email, pin) =>
+      typeof pin === "string" && /^\d{4}$/.test(pin)
+        ? verifyMerchantPin(email, pin)
+        : { status: 400, error: "Enter your four-digit MPIN." },
+    verifyBiometric: verifyMerchantBiometric,
+    getMerchantWalletState,
+    requireInteractiveSession: requireInteractiveMerchantSession,
+    authorizationLimiter: pinAttemptLimiter,
+  }))
+}
+
 app.post("/v1/security/transfer/pin", pinAttemptLimiter, async (req, res) => {
   const pin = typeof req.body?.pin === "string" ? req.body.pin : ""
   const idempotencyKey =
@@ -11617,43 +11740,9 @@ app.post(
       })
     }
 
-    const deviceHash = deviceTokenHash(deviceToken)
-    const { rows } = await pool.query(
-      `SELECT credential.secret_hash
-       FROM merchant_accounts account
-       JOIN merchant_devices device ON device.email = account.email
-       JOIN merchant_biometric_credentials credential
-         ON credential.email = device.email
-         AND credential.device_token_hash = device.device_token_hash
-       WHERE account.email = $1 AND account.active = TRUE
-         AND device.device_token_hash = $2`,
-      [req.merchantEmail, deviceHash],
-    )
-    const expectedHash = rows[0]?.secret_hash
-    const actualHash = Buffer.from(biometricSecretHash(secret), "hex")
-    const storedHash =
-      typeof expectedHash === "string"
-        ? Buffer.from(expectedHash, "hex")
-        : Buffer.alloc(0)
-    if (
-      storedHash.length !== actualHash.length ||
-      !timingSafeEqual(storedHash, actualHash)
-    ) {
-      return res.status(403).json({
-        error: "Biometric verification failed. Use your MPIN or try again.",
-      })
-    }
-
-    await pool.query(
-      `UPDATE merchant_biometric_credentials SET last_used_at = NOW()
-       WHERE email = $1 AND device_token_hash = $2`,
-      [req.merchantEmail, deviceHash],
-    )
-    await pool.query(
-      `UPDATE merchant_devices SET last_used_at = NOW()
-       WHERE email = $1 AND device_token_hash = $2`,
-      [req.merchantEmail, deviceHash],
-    )
+    const verification = await verifyMerchantBiometric(req.merchantEmail, secret, deviceToken)
+    if (verification.status !== 200)
+      return res.status(verification.status).json({ error: verification.error })
     const fingerprint = transferSecurityFingerprint(
       req.merchantEmail,
       req.body,
@@ -12018,12 +12107,22 @@ async function reconcilePending() {
   try {
     const [links, transfers] = await Promise.all([
       pool.query(
-        "SELECT id, code, payment_token FROM payment_links WHERE status IN ('CREATING', 'ACTIVE', 'PENDING', 'OUTCOME_UNKNOWN', 'SETTLEMENT_RETRY') AND code IS NOT NULL ORDER BY created_at DESC LIMIT 50",
+        `WITH candidates AS (
+           SELECT id FROM payment_links
+           WHERE status IN ('CREATING', 'ACTIVE', 'PENDING', 'OUTCOME_UNKNOWN', 'SETTLEMENT_RETRY')
+             AND code IS NOT NULL
+             AND (reconciliation_attempt_at IS NULL OR reconciliation_attempt_at < NOW() - INTERVAL '30 seconds')
+           ORDER BY reconciliation_attempt_at ASC NULLS FIRST, created_at ASC, id
+           LIMIT 50 FOR UPDATE SKIP LOCKED
+         )
+         UPDATE payment_links p SET reconciliation_attempt_at = NOW()
+         FROM candidates c WHERE p.id = c.id
+         RETURNING p.id, p.code, p.payment_token`,
       ),
       pool.query(
-        `SELECT d.id, d.swiftpay_id, d.merchant_reference_no, d.status
-         FROM disbursements d
-         WHERE d.status IN ('REQUESTING', 'PENDING', 'OUTCOME_UNKNOWN')
+        `WITH candidates AS (
+         SELECT d.id FROM disbursements d
+         WHERE (d.status IN ('REQUESTING', 'PENDING', 'OUTCOME_UNKNOWN')
            OR (d.status = 'REVERSED'
              AND EXISTS (
                SELECT 1 FROM merchant_wallet_ledger debit
@@ -12034,8 +12133,14 @@ async function reconcilePending() {
                SELECT 1 FROM merchant_wallet_ledger reversal
                WHERE reversal.source_type = 'DISBURSEMENT_REVERSAL'
                  AND reversal.source_id = d.id
-             ))
-         ORDER BY d.created_at DESC LIMIT 50`,
+             )))
+           AND (d.reconciliation_attempt_at IS NULL OR d.reconciliation_attempt_at < NOW() - INTERVAL '30 seconds')
+         ORDER BY d.reconciliation_attempt_at ASC NULLS FIRST, d.created_at ASC, d.id
+         LIMIT 50 FOR UPDATE SKIP LOCKED
+         )
+         UPDATE disbursements d SET reconciliation_attempt_at = NOW()
+         FROM candidates c WHERE d.id = c.id
+         RETURNING d.id, d.swiftpay_id, d.merchant_reference_no, d.status`,
       ),
     ])
     await Promise.allSettled([
@@ -12094,37 +12199,45 @@ async function reconcilePending() {
         }
       }),
       ...transfers.rows.map(async (row) => {
-        if (row.status === "REVERSED") {
+        try {
+          if (row.status === "REVERSED") {
+            await updateDisbursementStatus(
+              row.id,
+              row.swiftpay_id,
+              "REVERSED",
+              null,
+            )
+            return
+          }
+          let data
+          if (row.swiftpay_id) {
+            ;({ data } = await swiftPayRequest(
+              `/disbursements/${encodeURIComponent(row.swiftpay_id)}`,
+            ))
+          } else {
+            const query = new URLSearchParams({
+              merchantReferenceNo: row.merchant_reference_no,
+              pageSize: "1",
+            })
+            const result = await swiftPayRequest(`/disbursements?${query}`)
+            data = result.data?.result?.find(
+              (item) => item.merchantReferenceNo === row.merchant_reference_no,
+            )
+            if (!data) return
+          }
           await updateDisbursementStatus(
             row.id,
-            row.swiftpay_id,
-            "REVERSED",
-            null,
+            data.id,
+            data.status,
+            data.errorMessage || null,
           )
-          return
-        }
-        let data
-        if (row.swiftpay_id) {
-          ;({ data } = await swiftPayRequest(
-            `/disbursements/${encodeURIComponent(row.swiftpay_id)}`,
-          ))
-        } else {
-          const query = new URLSearchParams({
-            merchantReferenceNo: row.merchant_reference_no,
-            pageSize: "1",
+        } catch (error) {
+          console.error("Transfer reconciliation failed", {
+            disbursementId: row.id,
+            error: error instanceof Error ? error.message : String(error),
           })
-          const result = await swiftPayRequest(`/disbursements?${query}`)
-          data = result.data?.result?.find(
-            (item) => item.merchantReferenceNo === row.merchant_reference_no,
-          )
-          if (!data) return
+          throw error
         }
-        await updateDisbursementStatus(
-          row.id,
-          data.id,
-          data.status,
-          data.errorMessage || null,
-        )
       }),
     ])
     console.info("Pending transaction statuses reconciled", {
@@ -12145,6 +12258,12 @@ async function reconcilePending() {
 }
 
 function startNotificationWorker() {
+  if (invoiceFeatures.worker) {
+    createMerchantInvoiceWorker({
+      pool, from: resendFromEmail, apiKey: resendApiKey,
+      portalUrl: new URL("/login", frontendOrigin).toString(),
+    }).start()
+  }
   if (!fcmConfigIsComplete(privateFcmConfig)) {
     console.warn(
       "Private Android push delivery is disabled until FCM_PROJECT_ID, FCM_SERVICE_ACCOUNT_EMAIL, and FCM_SERVICE_ACCOUNT_PRIVATE_KEY are configured.",
@@ -13241,20 +13360,17 @@ const handleDisbursement = async (req, res) => {
     }
   }
 
-  const requestFingerprintFields = [
-    req.merchantEmail,
-    amount.toFixed(2),
+  const requestFingerprint = disbursementRequestFingerprint(jwtSecretValue, {
+    merchantEmail: req.merchantEmail,
+    amount,
     channel,
     institutionCode,
     accountNumber,
-    fullName.toLowerCase(),
+    fullName,
     remarks,
-  ]
-  if (refundPaymentId) requestFingerprintFields.push(refundPaymentId)
-  if (merchantInformation)
-    requestFingerprintFields.push(JSON.stringify(merchantInformation)) = createHmac("sha256", jwtSecretValue)
-    .update(JSON.stringify(requestFingerprintFields))
-    .digest("hex")
+    refundPaymentId,
+    merchantInformation,
+  })
   const activeRequest = await pool.query(
     `SELECT merchant_reference_no, status FROM disbursements
     WHERE merchant_email = $1 AND request_fingerprint = $2

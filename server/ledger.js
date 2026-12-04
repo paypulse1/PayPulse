@@ -15,6 +15,7 @@ export const PLATFORM_FEE_LEDGER_SOURCE_TYPES = [
   "DISBURSEMENT",
   "DISBURSEMENT_REVERSAL",
   "ACTIVATION_FEE",
+  "MERCHANT_INVOICE",
 ]
 export const MAX_DOWNLINE_COMMISSION_PERCENT = 20
 
@@ -146,6 +147,9 @@ export function createLedgerService({
   pool,
   queueSuccessfulTransaction,
   queueTransactionWebhook,
+  classifyCollectionForInvoice = null,
+  recordInvoiceRefundTransition = null,
+  observeInvoiceRefundTransition = null,
 }) {
   async function getMerchantWalletState(db, merchantEmail) {
     const result = await db.query(
@@ -327,13 +331,23 @@ export function createLedgerService({
   async function settleSuccessfulCollection(
     paymentId,
     transactionClient = null,
+    firstSuccessfulTransition = false,
   ) {
     const ownsClient = !transactionClient
     const client = transactionClient || (await pool.connect())
     try {
       if (ownsClient) await client.query("BEGIN")
+      if (ownsClient && classifyCollectionForInvoice) {
+        await client.query(
+          `SELECT account.email FROM merchant_accounts account
+           JOIN payment_links payment ON payment.merchant_email = account.email
+           WHERE payment.id = $1 FOR UPDATE OF account`,
+          [paymentId],
+        )
+      }
       const payment = await client.query(
         `SELECT id, merchant_email, reference_no, amount::numeric AS amount, status
+         ${classifyCollectionForInvoice ? ", fee_success_observed_at, fee_success_occurred_at" : ""}
          FROM payment_links WHERE id = $1 FOR UPDATE`,
         [paymentId],
       )
@@ -350,6 +364,15 @@ export function createLedgerService({
         "SELECT setting_value FROM system_settings WHERE setting_key = 'collection_fee_percent'",
       )
       const grossAmount = parseMinorUnits(row.amount)
+      if (classifyCollectionForInvoice && firstSuccessfulTransition &&
+          (!row.fee_success_observed_at || !row.fee_success_occurred_at))
+        throw new Error("The collection success timestamps are missing.")
+      const feeModel = classifyCollectionForInvoice
+        ? await classifyCollectionForInvoice(client, {
+            paymentId, merchantEmail: row.merchant_email, amount: row.amount,
+            firstSuccessfulTransition, occurredAt: row.fee_success_occurred_at || new Date(),
+          })
+        : "LEGACY"
       let feePercent
       try {
         feePercent = parseMinorUnits(
@@ -361,9 +384,8 @@ export function createLedgerService({
       if (feePercent < 0n || feePercent > 10_000n) {
         throw new Error("The configured collection fee percentage is invalid.")
       }
-      const feeAmount = multiplyMinorUnitsByPercent(
-        grossAmount,
-        feePercent,
+      const feeAmount = feeModel === "INVOICE" ? 0n : multiplyMinorUnitsByPercent(
+        grossAmount, feePercent,
       )
       await client.query(
         `INSERT INTO platform_fee_ledger (id, source_type, source_id, merchant_email, amount)
@@ -394,8 +416,11 @@ export function createLedgerService({
         )
         const rate = account.rows[0]?.rate || "0"
         const referrerEmail = account.rows[0]?.referred_by_email
+        const commissionBase = feeModel === "INVOICE"
+          ? grossAmount - multiplyMinorUnitsByPercent(grossAmount, "0.5")
+          : netAmount
         commissionAmount = referrerEmail
-          ? multiplyMinorUnitsByPercent(netAmount, rate)
+          ? multiplyMinorUnitsByPercent(commissionBase, rate)
           : 0n
         if (referrerEmail) {
           const inserted = await client.query(
@@ -515,10 +540,20 @@ export function createLedgerService({
     errorMessage,
   ) {
     const nextStatus = String(status || "").toUpperCase()
+    if (observeInvoiceRefundTransition)
+      await observeInvoiceRefundTransition(id, swiftpayId, nextStatus)
     const client = await pool.connect()
     let shouldDispatch = false
     try {
       await client.query("BEGIN")
+      if (recordInvoiceRefundTransition) {
+        await client.query(
+          `SELECT account.email FROM merchant_accounts account
+           JOIN disbursements transfer ON transfer.merchant_email = account.email
+           WHERE transfer.id = $1 FOR UPDATE OF account`,
+          [id],
+        )
+      }
       const current = await client.query(
         "SELECT status, merchant_email FROM disbursements WHERE id = $1 FOR UPDATE",
         [id],
@@ -556,7 +591,8 @@ export function createLedgerService({
         `UPDATE disbursements
          SET swiftpay_id = COALESCE($1, swiftpay_id), status = $2, error_message = $3, updated_at = NOW()
          WHERE id = $4
-         RETURNING refund_payment_id, merchant_email, amount, transfer_fee, merchant_reference_no`,
+         RETURNING refund_payment_id, merchant_email, amount, transfer_fee, merchant_reference_no
+           ${recordInvoiceRefundTransition ? ", fee_refund_occurred_at, fee_refund_reversal_observed_at" : ""}`,
         [swiftpayId, nextStatus, errorMessage, id],
       )
       if (!updated.rowCount) {
@@ -661,6 +697,13 @@ export function createLedgerService({
         const row = payment.rows[0]
         if (!row)
           throw new Error("Refund settlement references a missing collection.")
+        if (recordInvoiceRefundTransition) {
+          await recordInvoiceRefundTransition(client, {
+            merchantEmail: updated.rows[0].merchant_email, paymentId: refundPaymentId,
+            disbursementId: id, amount: row.amount, reversed: false,
+            occurredAt: updated.rows[0].fee_refund_occurred_at,
+          })
+        }
         if (!row.refund_ledger_reversed_at) {
           calculateRefundLedgerReversal(
             row.amount,
@@ -762,6 +805,13 @@ export function createLedgerService({
           const refundRow = refund.rows[0]
           if (!refundRow)
             throw new Error("Refund reversal references a missing collection.")
+          if (recordInvoiceRefundTransition) {
+            await recordInvoiceRefundTransition(client, {
+              merchantEmail: updated.rows[0].merchant_email, paymentId: refundPaymentId,
+              disbursementId: id, amount: refundRow.gross_amount, reversed: true,
+              occurredAt: updated.rows[0].fee_refund_reversal_observed_at,
+            })
+          }
           await client.query(
             `INSERT INTO merchant_wallet_ledger
                (id, merchant_email, source_type, source_id, amount, reference_no)

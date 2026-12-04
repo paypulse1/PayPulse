@@ -63,19 +63,24 @@ export async function storeBiometricSecret(email: string, secret: string) {
 
 export async function readBiometricSecret(
   email: string,
-  purpose: "sign-in" | "transfer" = "sign-in",
+  purpose: "sign-in" | "transfer" | "invoice" = "sign-in",
 ) {
   const isTransfer = purpose === "transfer"
+  const isInvoice = purpose === "invoice"
   const credentials = await NativeBiometric.getSecureCredentials({
     server: credentialServer(email),
-    title: isTransfer ? "Authorize transfer" : "Sign in to PayPulse",
-    subtitle: isTransfer
+    title: isInvoice ? "Authorize invoice payment" : isTransfer ? "Authorize transfer" : "Sign in to PayPulse",
+    subtitle: isInvoice
+      ? "Confirm the invoice payment with your enrolled biometric"
+      : isTransfer
       ? "Confirm the transfer with your enrolled biometric"
       : "Confirm your identity to access your merchant account",
-    description: isTransfer
+    description: isInvoice
+      ? "Use your enrolled biometric to approve this invoice payment."
+      : isTransfer
       ? "Use your enrolled biometric to approve this transfer."
       : "Use your enrolled biometric to continue.",
-    negativeButtonText: isTransfer ? "Cancel" : "Use MPIN",
+    negativeButtonText: isTransfer || isInvoice ? "Cancel" : "Use MPIN",
     maxAttempts: 3,
   });
   if (credentials.username !== email.trim().toLowerCase() || !/^[A-Za-z0-9_-]{43}$/.test(credentials.password)) {

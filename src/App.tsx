@@ -1209,6 +1209,12 @@ export default function App({ route }: { route: AppViewRoute }) {
               <WalletScreen
                 data={data}
                 refreshVersion={refreshVersion}
+                merchantEmail={session?.email ?? ""}
+                biometricEnabled={biometricEnabled}
+                onInvoicePaid={() => {
+                  setRefreshVersion((version) => version + 1)
+                  void loadDashboard()
+                }}
                 onWithdraw={() => setShowTransfer(true)}
                 onTransaction={setSelectedTransaction}
                 onExportActivity={(fromDate, toDate) =>

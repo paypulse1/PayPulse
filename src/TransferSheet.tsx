@@ -15,6 +15,7 @@ import {
 import {
   authorizeTransferWithPin,
   createTransfer,
+  getPaymentEnvironment,
   getInstitutions,
   authorizeTransferWithBiometric,
   type Institution,
@@ -29,6 +30,11 @@ import { Button, IconButton } from "./AppPrimitives"
 import AccessibleDialog from "./AccessibleDialog"
 import useBalanceVisibility from "./useBalanceVisibility"
 import { formatPeso } from "./MerchantDashboardPrimitives"
+import {
+  acquireTransferIntent,
+  clearTransferIntent,
+  markTransferIntentSubmitted,
+} from "./lib/transferIntent"
 
 export function TransferSheet({
   balance,
@@ -87,10 +93,6 @@ export function TransferSheet({
     status: string
     createdAt: string
   } | null>(null)
-  const [idempotencyKey, setIdempotencyKey] = useState(() =>
-    crypto.randomUUID(),
-  )
-
   useEffect(() => {
     setBanksLoading(true)
     setBanksError("")
@@ -123,18 +125,8 @@ export function TransferSheet({
       .finally(() => setBanksLoading(false))
   }, [bankLoadAttempt, initialValues])
 
-  const transferAuthorization: TransferAuthorizationInput = {
-    amount: Number(amount),
-    channel,
-    institutionCode: bank,
-    accountNumber: account,
-    fullName: name,
-    remarks,
-    idempotencyKey,
-  }
-
   async function submitWithAuthorization(
-    authorize: () => Promise<{ stepUpToken: string }>,
+    authorize: (input: TransferAuthorizationInput) => Promise<{ stepUpToken: string }>,
   ) {
     if (!pesonetAvailable && channel === "PESONET") {
       setError("PESONet transfers are available only in a web browser.")
@@ -143,11 +135,27 @@ export function TransferSheet({
     setBusy(true)
     setError("")
     try {
-      const authorization = await authorize()
+      const details = {
+        amount: Number(amount),
+        channel,
+        institutionCode: bank,
+        accountNumber: account,
+        fullName: name,
+        remarks,
+      }
+      const intent = await acquireTransferIntent(
+        merchantEmail,
+        getPaymentEnvironment(),
+        ["bank-transfer", details],
+      )
+      const transferAuthorization = { ...details, idempotencyKey: intent.key }
+      const authorization = await authorize(transferAuthorization)
+      await markTransferIntentSubmitted(intent)
       const response = await createTransfer({
         ...transferAuthorization,
         stepUpToken: authorization.stepUpToken,
       })
+      if (!response.outcomeUnknown) await clearTransferIntent(intent)
       setResult(response)
       setReceiptDetails({
         amount: Number(amount),
@@ -167,28 +175,21 @@ export function TransferSheet({
       const message =
         requestError instanceof Error ? requestError.message : "Transfer failed"
       setError(message)
-      if (
-        !message.toLowerCase().includes("unknown") &&
-        !message.toLowerCase().includes("already") &&
-        !message.toLowerCase().includes("reconcil")
-      ) {
-        setIdempotencyKey(crypto.randomUUID())
-      }
     } finally {
       setBusy(false)
     }
   }
 
   function submitWithPin() {
-    return submitWithAuthorization(() =>
-      authorizeTransferWithPin(transferAuthorization, pin),
+    return submitWithAuthorization((input) =>
+      authorizeTransferWithPin(input, pin),
     )
   }
 
   function submitWithBiometric() {
-    return submitWithAuthorization(async () => {
+    return submitWithAuthorization(async (input) => {
       const secret = await readBiometricSecret(merchantEmail, "transfer")
-      return authorizeTransferWithBiometric(transferAuthorization, secret)
+      return authorizeTransferWithBiometric(input, secret)
     })
   }
 

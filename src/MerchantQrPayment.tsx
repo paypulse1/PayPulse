@@ -13,12 +13,18 @@ import { readBiometricSecret } from "./lib/biometric"
 import {
   authorizeTransferWithBiometric,
   authorizeTransferWithPin,
+  getPaymentEnvironment,
   payMerchantQr,
   type TransferAuthorizationInput,
   type TransferResult,
 } from "./lib/swiftpay"
 
 import type { MerchantQrDetails } from "./lib/transferQr"
+import {
+  acquireTransferIntent,
+  clearTransferIntent,
+  markTransferIntentSubmitted,
+} from "./lib/transferIntent"
 
 const failedStatuses = ["REJECTED", "ERROR", "FAILED", "CANCELED", "CANCELLED"]
 
@@ -73,10 +79,6 @@ export function MerchantQrPayment({
 
   const [paidAt, setPaidAt] = useState("")
 
-  const [idempotencyKey, setIdempotencyKey] = useState(() =>
-    crypto.randomUUID(),
-  )
-
   const amount = fixedAmount ?? Number(amountInput)
 
   const merchantName = merchant.merchantName || "QRPH merchant"
@@ -105,10 +107,10 @@ export function MerchantQrPayment({
     )
   }
 
-  const authorization: TransferAuthorizationInput = {
+  const details = {
     amount,
 
-    channel: "INSTAPAY",
+    channel: "INSTAPAY" as const,
 
     institutionCode: payment.institutionCode,
 
@@ -118,12 +120,10 @@ export function MerchantQrPayment({
 
     remarks: "QRPH payment",
 
-    idempotencyKey,
-
     merchantQr: payment,
   }
 
-  async function pay(authorize: () => Promise<{ stepUpToken: string }>) {
+  async function pay(authorize: (input: TransferAuthorizationInput) => Promise<{ stepUpToken: string }>) {
     if (!payment) return
 
     setBusy(true)
@@ -131,7 +131,14 @@ export function MerchantQrPayment({
     setError("")
 
     try {
-      const { stepUpToken } = await authorize()
+      const intent = await acquireTransferIntent(
+        merchantEmail,
+        getPaymentEnvironment(),
+        ["merchant-qr", details],
+      )
+      const authorization = { ...details, idempotencyKey: intent.key }
+      const { stepUpToken } = await authorize(authorization)
+      await markTransferIntentSubmitted(intent)
 
       const response = await payMerchantQr({
         amount,
@@ -144,12 +151,14 @@ export function MerchantQrPayment({
 
         remarks: authorization.remarks,
 
-        idempotencyKey,
+        idempotencyKey: intent.key,
 
         stepUpToken,
 
         merchantQr: payment,
       })
+
+      if (!response.outcomeUnknown) await clearTransferIntent(intent)
 
       setResult(response)
 
@@ -164,20 +173,18 @@ export function MerchantQrPayment({
 
       setError(message)
 
-      if (!/unknown|already|reconcil/i.test(message))
-        setIdempotencyKey(crypto.randomUUID())
     } finally {
       setBusy(false)
     }
   }
 
   const payWithPin = () =>
-    pay(() => authorizeTransferWithPin(authorization, pin))
+    pay((input) => authorizeTransferWithPin(input, pin))
 
   const payWithBiometric = () =>
-    pay(async () =>
+    pay(async (input) =>
       authorizeTransferWithBiometric(
-        authorization,
+        input,
 
         await readBiometricSecret(merchantEmail, "transfer"),
       ),
@@ -244,7 +251,7 @@ export function MerchantQrPayment({
 
                 recipientName: merchantName,
 
-                remarks: authorization.remarks,
+                remarks: details.remarks,
 
                 reference: result.referenceNo || result.id || "Not provided",
 

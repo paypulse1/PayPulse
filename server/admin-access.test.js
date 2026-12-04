@@ -76,6 +76,10 @@ describe("operations staff access", () => {
         "/v1/admin/reconciliation/suspense/123/resolve",
       ),
     ).toBe(false)
+    const invoiceReview = "/v1/admin/merchant-fee-invoices/123/emails/initial/resolve"
+    expect(canAdminAccess("finance", "POST", invoiceReview)).toBe(true)
+    expect(canAdminAccess("auditor", "POST", invoiceReview)).toBe(false)
+    expect(canAdminAccess("compliance", "POST", invoiceReview)).toBe(false)
   })
 
   it("allows only super admins to change merchant maintenance mode", () => {

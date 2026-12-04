@@ -960,11 +960,15 @@ async function parseResponse<T>(
   const body = (await response.json().catch(() => ({}))) as {
     error?: string
     requestId?: string
+    outcomeUnknown?: boolean
+    message?: string
   }
   const withRequestReference = (message: string) =>
     body.requestId ? `${message} (Reference: ${body.requestId})` : message
   const errorMessage =
-    body.error ===
+    body.outcomeUnknown && body.message
+      ? withRequestReference(body.message)
+      : body.error ===
     "Pay the one-time PHP activation fee and maintain 100 USDT above the assigned address's starting balance to enable this merchant service."
       ? "Please pay the required TAX or contact support."
       : body.error
@@ -1791,6 +1795,85 @@ export async function setMerchantPin(pin: string) {
   })
 }
 
+export type MerchantFeeInvoice = {
+  id: string
+  reference: string
+  billingMonth: string
+  collections: string
+  refunds: string
+  adjustments: string
+  openingCarry: string
+  netCollections: string
+  closingCarry: string
+  amountDue: string
+  issuedAt: string
+  dueAt: string
+  paidAt: string | null
+  status: "unpaid" | "overdue" | "paid" | "no_payment_required"
+}
+
+export type AdminMerchantFeeInvoice = {
+  id: string
+  reference: string
+  merchantEmail: string
+  billingMonth: string
+  amountDue: string
+  issuedAt: string
+  dueAt: string
+  paidAt: string | null
+  status: "unpaid" | "overdue" | "paid" | "no_payment_required"
+  emailStatus: "missing" | "queued" | "sent" | "manual_review"
+  emailError: string | null
+  overdueEmailStatus: "queued" | "sent" | "cancelled" | "manual_review" | null
+  overdueEmailError: string | null
+}
+
+export async function getAdminMerchantFeeInvoices(before?: string) {
+  const query = before ? `?before=${encodeURIComponent(before)}` : ""
+  return backendRequest<{ items: AdminMerchantFeeInvoice[]; nextBefore: string | null }>(
+    `/v1/admin/merchant-fee-invoices${query}`,
+  )
+}
+
+export async function getMerchantFeeInvoices(before?: string) {
+  const query = before ? `?before=${encodeURIComponent(before)}` : ""
+  return backendRequest<{ items: MerchantFeeInvoice[]; nextBefore: string | null }>(
+    `/v1/merchant-invoices${query}`,
+  )
+}
+
+export async function authorizeMerchantInvoice(
+  invoiceId: string,
+  authentication: { method: "pin"; pin: string } | { method: "biometric"; secret: string },
+) {
+  const session = getSession()
+  if (!session) throw new Error("Sign in before paying an invoice.")
+  return backendRequest<{ stepUpToken: string }>(
+    `/v1/merchant-invoices/${encodeURIComponent(invoiceId)}/authorize`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        ...authentication,
+        idempotencyKey: invoiceId,
+        ...(authentication.method === "biometric"
+          ? { deviceToken: getDeviceToken(session.email) }
+          : {}),
+      }),
+    },
+  )
+}
+
+export async function payMerchantFeeInvoice(invoiceId: string, stepUpToken: string) {
+  return backendRequest<{ created: boolean; reference: string; amount: string; paid_at: string }>(
+    `/v1/merchant-invoices/${encodeURIComponent(invoiceId)}/pay`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": invoiceId, "X-Step-Up-Token": stepUpToken },
+      body: JSON.stringify({}),
+    },
+  )
+}
+
 export async function authorizeTransferWithPin(
   input: TransferAuthorizationInput,
   pin: string,
@@ -2151,6 +2234,20 @@ async function submitAdminApprovalAction<T>(
   }
   removeStorageItem("session", storageKey)
   return result
+}
+
+export async function resolveAdminInvoiceEmail(
+  invoiceId: string,
+  kind: "initial" | "overdue",
+  decision: "accepted" | "retry",
+  evidence: string,
+) {
+  return submitAdminApprovalAction<{ id: string; kind: string; status: string }>(
+    "merchant_invoice_email_review",
+    `${invoiceId}:${kind}`,
+    `/v1/admin/merchant-fee-invoices/${encodeURIComponent(invoiceId)}/emails/${kind}/resolve`,
+    { decision, evidence },
+  )
 }
 
 export async function getAdminAuditEvents(): Promise<AdminAuditEvent[]> {
@@ -2755,6 +2852,21 @@ export async function getAdminKybDocumentUrl(
   )
 }
 
+async function submitDisbursement<T>(path: string, options: RequestInit): Promise<T> {
+  try {
+    return await backendRequest<T>(path, options)
+  } catch (error) {
+    if (error instanceof ApiError && error.status >= 500) {
+      throw new ApiError(
+        "Transfer outcome may be unknown. Do not start a new transfer; check wallet activity or retry this request with the same details.",
+        error.status,
+        error.requestId,
+      )
+    }
+    throw error
+  }
+}
+
 export async function createTransfer(input: {
   amount: number
   channel: "INSTAPAY" | "PESONET"
@@ -2766,7 +2878,7 @@ export async function createTransfer(input: {
   stepUpToken: string
   refundPaymentId?: string
 }): Promise<TransferResult> {
-  return backendRequest<TransferResult>("/v1/disbursements", {
+  return submitDisbursement<TransferResult>("/v1/disbursements", {
     method: "POST",
     headers: {
       "Idempotency-Key": input.idempotencyKey,
@@ -2794,7 +2906,7 @@ export async function payMerchantQr(input: {
   stepUpToken: string
   merchantQr: MerchantPaymentFields
 }): Promise<TransferResult> {
-  return backendRequest<TransferResult>("/v1/disbursements/merchant-qr", {
+  return submitDisbursement<TransferResult>("/v1/disbursements/merchant-qr", {
     method: "POST",
     headers: {
       "Idempotency-Key": input.idempotencyKey,

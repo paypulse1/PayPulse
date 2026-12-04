@@ -5,9 +5,21 @@ function emv(tag: string, value: string): string {
   return `${tag}${String(value.length).padStart(2, "0").slice(-2)}${value}`
 }
 
+function withChecksum(payload: string): string {
+  const data = `${payload}6304`
+  let crc = 0xffff
+  for (const byte of new TextEncoder().encode(data)) {
+    crc ^= byte << 8
+    for (let bit = 0; bit < 8; bit++) {
+      crc = ((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0)) & 0xffff
+    }
+  }
+  return data + crc.toString(16).padStart(4, "0").toUpperCase()
+}
+
 function makeMerchantQr(
   gui: string,
-  options: { amount?: string } = {},
+  options: { amount?: string; currency?: string } = {},
 ): string {
   const merchantTemplate = [
     emv("00", gui),
@@ -15,20 +27,29 @@ function makeMerchantQr(
     emv("03", "STORE-001"),
   ].join("")
   const additionalData = emv("05", "INV-0001")
-  return [
+  return withChecksum([
     emv("00", "01"),
     emv("26", merchantTemplate),
     emv("52", "0000"),
-    emv("53", "608"),
+    emv("53", options.currency ?? "608"),
     ...(options.amount ? [emv("54", options.amount)] : []),
     emv("58", "PH"),
     emv("59", "PayPulse TEST MERCHANT"),
     emv("60", "MANILA"),
     emv("62", additionalData),
-  ].join("")
+  ].join(""))
 }
 
 describe("parseScannedQr QRPH merchant codes", () => {
+  it("rejects altered, missing-checksum, non-PHP and invalid-amount QR codes", () => {
+    const qr = makeMerchantQr("com.p2mqrpay", { amount: "12.00" })
+    expect(parseScannedQr(qr.replace("12.00", "13.00"))).toBeUndefined()
+    expect(parseScannedQr(qr.slice(0, -8))).toBeUndefined()
+    expect(parseScannedQr(makeMerchantQr("com.p2mqrpay", { currency: "840" }))).toBeUndefined()
+    expect(parseScannedQr(makeMerchantQr("com.p2mqrpay", { amount: "1.001" }))).toBeUndefined()
+    expect(parseScannedQr(makeMerchantQr("com.p2mqrpay", { amount: "0" }))).toBeUndefined()
+  })
+
   it("recognizes a standard P2M GUI", () => {
     const result = parseScannedQr(makeMerchantQr("com.p2mqrpay"))
 

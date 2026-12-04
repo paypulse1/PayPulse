@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 import {
   getAdminAuditEvents,
+  getPaymentEnvironment,
   getAdminApprovalRequests,
   getAdminReconciliationCases,
   getAdminSuspenseItems,
@@ -84,6 +85,7 @@ import MerchantAccountProfileForm, {
 } from "./super-admin/MerchantAccountProfileForm"
 import OverviewAdminSection from "./super-admin/OverviewAdminSection"
 import PaymentAdminSection from "./super-admin/PaymentAdminSection"
+import MerchantFeeInvoiceAdmin from "./super-admin/MerchantFeeInvoiceAdmin"
 import KybApplicationCard, {
   type KybReviewStatus,
 } from "./super-admin/KybApplicationCard"
@@ -2639,6 +2641,8 @@ export function SuperAdminConsole({
             )}
             {activePage === "reconciliation" && (
               <>
+                {import.meta.env.VITE_ENABLE_MERCHANT_INVOICES === "true" && getPaymentEnvironment() === "sandbox" &&
+                  session.role !== "compliance" && <MerchantFeeInvoiceAdmin canResolve={session.role !== "auditor"} />}
                 <section className="admin-card">
                   <div className="admin-card-heading">
                     <span className="setting-icon">

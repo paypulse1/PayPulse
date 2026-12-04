@@ -7,11 +7,22 @@ export function createPaymentStateService({
   settleSuccessfulCollection,
   queueSuccessfulTransaction,
   queueTransactionWebhook,
+  observePaymentSuccess = null,
 }) {
   async function updatePaymentLinkStatus(id, status) {
+    if (status === "EXECUTED" && observePaymentSuccess)
+      await observePaymentSuccess(id)
     const client = await pool.connect()
     try {
       await client.query("BEGIN")
+      if (observePaymentSuccess) {
+        await client.query(
+          `SELECT account.email FROM merchant_accounts account
+           JOIN payment_links payment ON payment.merchant_email = account.email
+           WHERE payment.id = $1 FOR UPDATE OF account`,
+          [id],
+        )
+      }
       const selected = await client.query(
         "SELECT status FROM payment_links WHERE id = $1 FOR UPDATE",
         [id],
@@ -44,7 +55,10 @@ export function createPaymentStateService({
             [id],
           )
         }
-        await settleSuccessfulCollection(id, client)
+        if (observePaymentSuccess)
+          await settleSuccessfulCollection(id, client, !alreadySettled)
+        else
+          await settleSuccessfulCollection(id, client)
         await queueSuccessfulTransaction("PAYMENT", id, client)
         await queueTransactionWebhook("PAYMENT", id, client)
         await client.query("COMMIT")

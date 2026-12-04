@@ -134,6 +134,7 @@ function parseEmvTlv(payload: string): Map<string, string> | undefined {
     const valueStart = offset + 4
     const valueEnd = valueStart + length
     if (valueEnd > bytes.length) return undefined
+    if (fields.has(tag)) return undefined
     try {
       fields.set(tag, decoder.decode(bytes.subarray(valueStart, valueEnd)))
     } catch {
@@ -144,9 +145,28 @@ function parseEmvTlv(payload: string): Map<string, string> | undefined {
   return fields
 }
 
+function validQrChecksum(payload: string): boolean {
+  if (!/6304[0-9a-fA-F]{4}$/.test(payload)) return false
+  const expected = payload.slice(-4).toUpperCase()
+  let crc = 0xffff
+  for (const byte of new TextEncoder().encode(payload.slice(0, -4))) {
+    crc ^= byte << 8
+    for (let bit = 0; bit < 8; bit++) {
+      crc = ((crc << 1) ^ (crc & 0x8000 ? 0x1021 : 0)) & 0xffff
+    }
+  }
+  return crc.toString(16).padStart(4, "0").toUpperCase() === expected
+}
+
 function parseQrPh(payload: string): ScannedQrPayload | undefined {
+  if (!validQrChecksum(payload)) return undefined
   const fields = parseEmvTlv(payload)
   if (!fields) return undefined
+  if (fields.get("00") !== "01" || fields.get("53") !== "608") return undefined
+  const rawQrAmount = fields.get("54")
+  if (rawQrAmount !== undefined &&
+      (!/^\d+(?:\.\d{1,2})?$/.test(rawQrAmount) || Number(rawQrAmount) <= 0))
+    return undefined
   const accountTemplates = [...fields.entries()]
     .filter(([tag]) => Number(tag) >= 26 && Number(tag) <= 51)
     .map(([, value]) => parseEmvTlv(value))

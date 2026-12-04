@@ -165,6 +165,69 @@ test("redesigned transfer retains review, step-up approval and pending status", 
   await expectContained(page, dialog)
 })
 
+test("an ambiguous transfer response keeps the original idempotency key", async ({
+  page,
+}) => {
+  await signInAsMerchant(page)
+  await page.route("https://api.drp.test/v1/wallet/balance", (route) =>
+    route.fulfill({ json: {
+      balance: 10000, availableBalance: 10000, reservedBalance: 0,
+      cumulativeKrwCollections: 0, walletMode: "internal", paymentEnvironment: "sandbox",
+    } }),
+  )
+  await page.route("https://api.drp.test/v1/disbursement-institutions", (route) =>
+    route.fulfill({ json: [{ code: "TEST_BANK", name: "Test bank", instapayEnabled: true }] }),
+  )
+  await page.route("https://api.drp.test/v1/security/transfer/pin", (route) =>
+    route.fulfill({ json: { stepUpToken: "mock-step-up-token" } }),
+  )
+  const keys: string[] = []
+  await page.route("https://api.drp.test/v1/disbursements", async (route) => {
+    keys.push(route.request().headers()["idempotency-key"])
+    if (keys.length === 1) {
+      await route.fulfill({ status: 503, json: { status: "OUTCOME_UNKNOWN", outcomeUnknown: true } })
+    } else {
+      await route.fulfill({ json: { id: "transfer", referenceNo: "TEST-1", status: "PENDING" } })
+    }
+  })
+  await page.reload()
+  await page.getByRole("navigation", { name: "App navigation" })
+    .getByRole("button", { name: "Transfer", exact: true }).click()
+  await page.getByRole("button", { name: "New transfer", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Bank transfer" })
+  await dialog.getByLabel("Recipient full name").fill("Test recipient")
+  await dialog.getByLabel("Account number", { exact: true }).fill("1234567890")
+  await dialog.locator(".amount-field input").fill("100")
+  await dialog.getByRole("button", { name: "Review transfer", exact: true }).click()
+  await dialog.getByRole("button", { name: "Continue to MPIN" }).click()
+  await dialog.getByLabel("Four-digit MPIN").fill("1234")
+  await dialog.getByRole("button", { name: "Verify MPIN and send" }).click()
+  await expect(dialog.getByText(/outcome may be unknown/i)).toBeVisible()
+  await page.reload()
+  await page.getByRole("navigation", { name: "App navigation" })
+    .getByRole("button", { name: "Transfer", exact: true }).click()
+  await page.getByRole("button", { name: "New transfer", exact: true }).click()
+  await dialog.getByLabel("Recipient full name").fill("Test recipient")
+  await dialog.getByLabel("Account number", { exact: true }).fill("1234567890")
+  await dialog.locator(".amount-field input").fill("101")
+  await dialog.getByRole("button", { name: "Review transfer", exact: true }).click()
+  await dialog.getByRole("button", { name: "Continue to MPIN" }).click()
+  await dialog.getByLabel("Four-digit MPIN").fill("1234")
+  await dialog.getByRole("button", { name: "Verify MPIN and send" }).click()
+  await expect(dialog.getByText(/previous transfer may still be processing/i)).toBeVisible()
+  expect(keys).toHaveLength(1)
+  await dialog.getByRole("button", { name: "Back to transfer details" }).click()
+  await dialog.getByRole("button", { name: "Back", exact: true }).click()
+  await dialog.locator(".amount-field input").fill("100")
+  await dialog.getByRole("button", { name: "Review transfer", exact: true }).click()
+  await dialog.getByRole("button", { name: "Continue to MPIN" }).click()
+  await dialog.getByLabel("Four-digit MPIN").fill("1234")
+  await dialog.getByRole("button", { name: "Verify MPIN and send" }).click()
+  await expect(dialog.getByText("Transfer accepted for processing")).toBeVisible()
+  expect(keys).toHaveLength(2)
+  expect(keys[1]).toBe(keys[0])
+})
+
 test("collection QR remains pending until a provider confirmation", async ({
   page,
 }) => {

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { disbursementReplayMatches } from "./disbursement-idempotency.js"
+import { createHmac } from "node:crypto"
+import {
+  disbursementReplayMatches,
+  disbursementRequestFingerprint,
+} from "./disbursement-idempotency.js"
 
 const existingTransfer = {
   amount: "125.50",
@@ -22,6 +26,24 @@ const request = {
 }
 
 describe("disbursement idempotency replay", () => {
+  it("generates stable fingerprints for regular, refund and merchant payments", () => {
+    const fields = { ...request, merchantEmail: "merchant@example.test" }
+    const expected = createHmac("sha256", "test-secret")
+      .update(JSON.stringify([
+        fields.merchantEmail, "125.50", "INSTAPAY", "BANK",
+        "1234567890", "merchant name", "Invoice 12",
+      ]))
+      .digest("hex")
+    const fingerprint = disbursementRequestFingerprint("test-secret", fields)
+    expect(fingerprint).toBe(expected)
+    expect(disbursementRequestFingerprint("test-secret", {
+      ...fields, refundPaymentId: "payment-1",
+    })).not.toBe(fingerprint)
+    expect(disbursementRequestFingerprint("test-secret", {
+      ...fields, merchantInformation: { merchantId: "merchant-1" },
+    })).not.toBe(fingerprint)
+  })
+
   it("matches the stored transfer details", () => {
     expect(disbursementReplayMatches(existingTransfer, request)).toBe(true)
   })

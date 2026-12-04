@@ -16,6 +16,8 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     env: {
       VITE_DRPAY_BACKEND_URL: "https://api.drp.test",
+      VITE_DRPAY_SANDBOX_BACKEND_URL: "https://api.drp.test",
+      VITE_DRPAY_LIVE_BACKEND_URL: "https://api.drp.test",
     },
   },
 })

@@ -11,11 +11,13 @@ import { Button } from "./AppPrimitives"
 import { TransactionRow } from "./MerchantDashboardPrimitives"
 import {
   getMerchantActivityPage,
+  getPaymentEnvironment,
   type DashboardData,
   type Transaction,
 } from "./lib/swiftpay"
 import ScreenTitle from "./ScreenTitle"
 import useBalanceVisibility from "./useBalanceVisibility"
+import MerchantFeeInvoices from "./MerchantFeeInvoices"
 
 const WALLET_ACTIVITY_FILTERS = [
   "All activity",
@@ -51,10 +53,16 @@ export default function WalletScreen({
   renderBalancePanel,
   renderUsdtWallet,
   renderUnsettledBalanceCard,
+  merchantEmail,
+  biometricEnabled,
+  onInvoicePaid,
 }: {
   data: DashboardData
   refreshVersion: number
   onWithdraw: () => void
+  merchantEmail: string
+  biometricEnabled: boolean
+  onInvoicePaid: () => void
   onTransaction: (transaction: Transaction) => void
   onExportActivity: (fromDate: string, toDate: string) => void
   subscreen: "overview" | "usdt" | "unsettled-balance"
@@ -212,6 +220,10 @@ export default function WalletScreen({
         onWithdraw,
       })}
       <AdditionalWalletCards onOpenSubscreen={onOpenSubscreen} />
+      {import.meta.env.VITE_ENABLE_MERCHANT_INVOICES === "true" && getPaymentEnvironment() === "sandbox" && (
+        <MerchantFeeInvoices merchantEmail={merchantEmail} biometricEnabled={biometricEnabled}
+          refreshVersion={refreshVersion} onPaid={onInvoicePaid} />
+      )}
       <WalletActivitySection
         transactions={transactions}
         totalTransactions={activity.length}

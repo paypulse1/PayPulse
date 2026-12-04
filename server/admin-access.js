@@ -6,6 +6,7 @@ const financeActions = [
   /^\/v1\/admin\/crypto\/usdt-withdrawals\/[^/]+\/(completed|rejected)$/,
   /^\/v1\/admin\/reconciliation\/(bank-csv|swiftpay\/scan)$/,
   /^\/v1\/admin\/reconciliation\/suspense\/[^/]+\/(claim|resolve)$/,
+  /^\/v1\/admin\/merchant-fee-invoices\/[^/]+\/emails\/(initial|overdue)\/resolve$/,
 ]
 
 const complianceActions = [

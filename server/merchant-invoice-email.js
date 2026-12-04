@@ -13,6 +13,7 @@ export function createMerchantInvoiceEmail({
   carryForward,
   amountDue,
   portalUrl,
+  overdue = false,
 }) {
   if (
     typeof contactPerson !== "string" ||
@@ -44,9 +45,11 @@ export function createMerchantInvoiceEmail({
   }
   const money = (amount) => `PHP ${formatMinorUnits(amount)}`
   return createMerchantEmail({
-    subject: `PayPulse collection fee statement ${invoiceReference}`,
-    title: "Monthly collection fee statement",
-    preheader: `Your ${billingMonth} collection fee statement is available.`,
+    subject: `PayPulse ${overdue ? "overdue " : ""}collection fee statement ${invoiceReference}`,
+    title: overdue ? "Overdue collection fee statement" : "Monthly collection fee statement",
+    preheader: overdue
+      ? `Your ${billingMonth} collection fee statement is overdue.`
+      : `Your ${billingMonth} collection fee statement is available.`,
     greeting: contactPerson.trim(),
     paragraphs: [
       `Statement reference: ${invoiceReference}. Billing month: ${billingMonth} (Asia/Manila).`,
@@ -54,7 +57,7 @@ export function createMerchantInvoiceEmail({
       `Collections: ${money(gross)}. Refunds: ${money(refunded)}. Adjustments: ${money(adjustment)}. Previous negative balance carried forward: ${money(carried)}.`,
       `Amount due: ${money(due)}. The provider fee is 0.5% of eligible net collections, rounded once for the month.`,
       due > 0n
-        ? "Sign in to PayPulse to review this statement and explicitly approve payment from your merchant wallet."
+        ? `${overdue ? "This statement is overdue. If you have already paid, please disregard this reminder. " : ""}Sign in to PayPulse to review this statement and explicitly approve payment from your merchant wallet.`
         : "No payment is required for this statement.",
     ],
     action: { label: "Open merchant portal", url: url.toString() },
