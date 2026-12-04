@@ -163,6 +163,27 @@ html.native-app #root {
   box-shadow: 0 0 0 3px rgb(36 87 235 / 13%);
 }
 
+.app-stage :is(.activity-search, .bank-picker-search, .institution-search, .amount-field) input,
+.native-app :is(.activity-search, .bank-picker-search, .institution-search, .amount-field) input,
+.admin-screen .admin-search input {
+  border: 0;
+  background: transparent;
+}
+
+.app-stage :is(.activity-search, .bank-picker-search, .institution-search, .amount-field) input:focus,
+.native-app :is(.activity-search, .bank-picker-search, .institution-search, .amount-field) input:focus,
+.native-app :is(.activity-search, .bank-picker-search, .institution-search, .amount-field, .admin-search) input:focus:focus-visible,
+.admin-screen .admin-search input:focus {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+}
+
+.app-stage .payment-sheet :is(input, select, textarea):focus-visible,
+.native-app .payment-sheet :is(input, select, textarea):focus-visible {
+  box-shadow: none;
+}
+
 .native-app .registration-document,
 .native-app .notification-inbox .notification-inbox-item,
 .native-app .merchant-verification-status,
