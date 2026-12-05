@@ -212,6 +212,67 @@ html.native-app #root {
   background: #e7f7f2;
 }
 
+.native-app .profile-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 4px 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+.native-app .profile-shortcuts > .all-access-item,
+.native-app .profile-shortcuts > .all-access-item:last-child {
+  min-height: 132px;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #e1e8f1;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 16px rgb(18 37 65 / 4%);
+  text-align: center;
+}
+
+.native-app .profile-shortcuts .all-access-item-icon {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 14px;
+}
+
+.native-app .profile-shortcuts .all-access-item-copy {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+
+.native-app .profile-shortcuts .all-access-item-copy strong {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.native-app .profile-shortcuts .all-access-item-copy small {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.native-app .profile-shortcuts .all-access-item-chevron {
+  display: none;
+}
+
+.native-app .profile-shortcuts > .all-access-item:hover {
+  padding: 16px 12px;
+  border-color: #cbd8ec;
+  background: #fff;
+  box-shadow: 0 8px 20px rgb(18 37 65 / 7%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .native-app *,
   .native-app *::before,
@@ -220,5 +281,196 @@ html.native-app #root {
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: .01ms !important;
+  }
+}
+
+/* Keep standalone routes aligned with the native workspace and device insets. */
+html.native-app,
+html.native-app body,
+html.native-app #root {
+  min-width: 320px;
+  min-height: 100%;
+  background: #f5f7fb;
+}
+
+.native-app body {
+  overscroll-behavior-y: none;
+}
+
+.native-app :is(input, select, textarea) {
+  font-size: 16px;
+}
+
+.native-app :is(
+  .app-loading-screen,
+  .dashboard-error-screen,
+  .admin-screen,
+  .legal-page,
+  .merchant-verification-portal
+) {
+  min-height: 100dvh;
+}
+
+.native-app .app-header {
+  padding-inline-start: max(16px, env(safe-area-inset-left));
+  padding-inline-end: max(16px, env(safe-area-inset-right));
+}
+
+.native-app .app-scroll {
+  padding-inline-start: max(16px, env(safe-area-inset-left));
+  padding-inline-end: max(16px, env(safe-area-inset-right));
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.native-app .bottom-nav {
+  padding-inline-start: max(8px, env(safe-area-inset-left));
+  padding-inline-end: max(8px, env(safe-area-inset-right));
+}
+
+.native-app .payment-sheet {
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-top)));
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+  padding-inline-start: max(18px, env(safe-area-inset-left));
+  padding-inline-end: max(18px, env(safe-area-inset-right));
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.native-app .dashboard-error-screen {
+  padding:
+    max(24px, env(safe-area-inset-top))
+    max(20px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+}
+
+.native-app .admin-screen {
+  padding:
+    max(18px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+
+.native-app .admin-screen .admin-nav {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.native-app .admin-screen .admin-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.native-app .admin-screen .admin-nav button {
+  min-height: 44px;
+}
+
+.native-app .admin-screen :is(input, select, textarea) {
+  min-height: 48px;
+  border-color: #e1e8f1;
+  border-radius: 12px;
+  background: #f7f9fc;
+  font-size: 16px;
+}
+
+.native-app .admin-screen textarea {
+  min-height: 100px;
+}
+
+.native-app .legal-page {
+  --legal-ink: #122541;
+  --legal-muted: #65758c;
+  --legal-blue: #2457eb;
+  --legal-line: #e1e8f1;
+  --legal-paper: #f5f7fb;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.native-app .legal-nav {
+  width: min(100% - 32px, 1120px);
+  min-height: 68px;
+}
+
+.native-app .legal-content {
+  width: min(100% - 32px, 820px);
+  padding-top: 24px;
+  padding-bottom: 40px;
+}
+
+.native-app .legal-heading {
+  padding: 20px;
+  border-radius: 20px;
+  box-shadow: 0 6px 20px rgb(18 37 65 / 5%);
+}
+
+.native-app .legal-page a:focus-visible {
+  outline-color: #2457eb;
+}
+
+.native-app .merchant-verification-portal {
+  padding:
+    max(24px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+}
+
+.native-app .merchant-verification-card {
+  width: min(100%, 520px);
+  padding: 24px;
+  border: 1px solid #e1e8f1;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(18 37 65 / 7%);
+}
+
+.native-app main.min-h-screen {
+  padding-right: max(16px, env(safe-area-inset-right));
+  padding-left: max(16px, env(safe-area-inset-left));
+}
+
+.native-app main.min-h-screen section {
+  border: 1px solid #e1e8f1;
+  background: #fff;
+  box-shadow: 0 6px 20px rgb(18 37 65 / 5%);
+}
+
+.native-app main.min-h-screen button {
+  min-height: 44px;
+}
+
+.native-app main.min-h-screen input,
+.native-app main.min-h-screen select {
+  border-color: #e1e8f1;
+  background: #f7f9fc;
+  font-size: 16px;
+}
+
+@media (max-width: 380px) {
+  .native-app .legal-heading {
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .native-app .legal-heading-icon {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+
+  .native-app .merchant-verification-card {
+    padding: 20px 16px;
+  }
+
+  .native-app .profile-shortcuts {
+    gap: 10px;
+  }
+
+  .native-app .profile-shortcuts > .all-access-item,
+  .native-app .profile-shortcuts > .all-access-item:last-child {
+    min-height: 124px;
+    padding-inline: 8px;
   }
 }
