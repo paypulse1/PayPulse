@@ -19,7 +19,22 @@ class PlayIconTests(unittest.TestCase):
         session.put.assert_not_called()
         upload.assert_called_once()
         self.assertEqual(upload.call_args.args[2:4], ("en-US", "icon"))
-        self.assertTrue(session.post.call_args.kwargs["params"]["changesNotSentForReview"])
+        self.assertNotIn("params", session.post.call_args.kwargs)
+
+    def test_track_release_commit_omits_obsolete_review_parameters(self):
+        session = MagicMock()
+        session.put.return_value.ok = True
+        session.post.return_value.ok = True
+
+        publish_to_play.publish_track_release(
+            session, "https://example.test/edits", "edit", "internal", "1.2.3", "1002003"
+        )
+
+        session.post.assert_called_once_with(
+            "https://example.test/edits/edit:commit",
+            json={},
+            timeout=60,
+        )
 
     @patch("publish_to_play.upload_listing_image")
     def test_commit_failure_is_not_reported_as_success(self, upload):

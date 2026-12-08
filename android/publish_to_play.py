@@ -66,7 +66,6 @@ def publish_track_release(
 
     commit_response = session.post(
         f"{edit_url}/{quote(edit_id, safe='')}:commit",
-        params={"changesNotSentForReview": "true"},
         json={},
         timeout=60,
     )
@@ -195,10 +194,6 @@ def publish_store_listing(
 
     commit_response = session.post(
         f"{edit_url}/{quote(edit_id, safe='')}:commit",
-        params={
-            "changesNotSentForReview": "true",
-            "changesInReviewBehavior": "ERROR_IF_IN_REVIEW",
-        },
         timeout=60,
     )
     if not commit_response.ok:
@@ -224,10 +219,6 @@ def publish_store_icon(session: AuthorizedSession, edit_url: str, edit_id: str) 
     upload_listing_image(session, edit_id, locale, "icon", icon)
     response = session.post(
         f"{edit_url}/{quote(edit_id, safe='')}:commit",
-        params={
-            "changesNotSentForReview": "true",
-            "changesInReviewBehavior": "ERROR_IF_IN_REVIEW",
-        },
         timeout=60,
     )
     if not response.ok:

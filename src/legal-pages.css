@@ -53,16 +53,10 @@
   letter-spacing: -0.045em;
 }
 
-.legal-brand .paypulse-wordmark-accent {
-  color: var(--legal-blue);
-}
-
 .legal-brand .paypulse-logo-mark {
   display: block;
   width: 34px;
   height: 34px;
-  object-fit: contain;
-  border-radius: 10px;
 }
 
 .legal-sign-in {

@@ -214,7 +214,7 @@ html.native-app #root {
 
 .native-app .profile-shortcuts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   padding: 4px 0;
   overflow: visible;
@@ -224,6 +224,7 @@ html.native-app #root {
 
 .native-app .profile-shortcuts > .all-access-item,
 .native-app .profile-shortcuts > .all-access-item:last-child {
+  grid-column: span 2;
   min-height: 132px;
   padding: 16px 12px;
   display: flex;
@@ -236,6 +237,19 @@ html.native-app #root {
   background: #fff;
   box-shadow: 0 5px 16px rgb(18 37 65 / 4%);
   text-align: center;
+}
+
+.native-app .profile-shortcuts > .all-access-item:last-child:nth-child(odd) {
+  grid-column: 2 / span 2;
+}
+
+.native-app :is(
+  .result-actions,
+  .payment-link-share-actions,
+  .admin-transfer-request-actions,
+  .admin-kyb-actions
+) {
+  justify-content: center;
 }
 
 .native-app .profile-shortcuts .all-access-item-icon {
