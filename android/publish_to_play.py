@@ -406,8 +406,8 @@ def main() -> None:
         )
         return
     elif publishing_closed_test:
-        if PACKAGE_NAME != "ph.drpays.merchant.public":
-            raise RuntimeError("Closed-test setup is only enabled for the public app")
+        if PACKAGE_NAME not in {"ph.drpays.merchant.public", "com.paypulse.live"}:
+            raise RuntimeError("Closed-test publishing is only enabled for the public and live apps")
 
         internal_track_url = (
             f"{edit_url}/{quote(edit_id, safe='')}/tracks/internal"
@@ -451,7 +451,7 @@ def main() -> None:
                 existing_version_codes
             ):
                 raise RuntimeError(
-                    f"Public app version {version_name} is not newer than the "
+                    f"App version {version_name} is not newer than the "
                     f"existing {closed_track} release; refusing to replace it."
                 )
         elif existing_track_response.status_code != 404:
