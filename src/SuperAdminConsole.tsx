@@ -59,6 +59,7 @@ import {
   updateAdminMerchantAccount,
   updateAdminMerchantUsdtWallet,
   updateAdminSettings,
+  updateAdminTransferRails,
   setAdminMaintenanceMode,
   type AdminInternalWallet,
   type AdminInternalWalletSummary,
@@ -135,6 +136,8 @@ export function SuperAdminConsole({
     usdtNetwork: "",
     collectionFeePercent: 0,
     transferFeeFixed: 0,
+    instapayEnabled: true,
+    pesonetEnabled: true,
     agreementProviderName: "PayPulse",
     agreementProviderAddress: "",
     agreementProviderRegistration: "",
@@ -224,6 +227,12 @@ export function SuperAdminConsole({
     onRefresh: loadConsole,
   })
   const [savingSettings, setSavingSettings] = useState(false)
+  const [transferRails, setTransferRails] = useState({
+    instapayEnabled: true,
+    pesonetEnabled: true,
+  })
+  const [transferRailsLoaded, setTransferRailsLoaded] = useState(false)
+  const [savingTransferRails, setSavingTransferRails] = useState(false)
   const [maintenanceMode, setMaintenanceMode] = useState(false)
   const [savingMaintenanceMode, setSavingMaintenanceMode] = useState(false)
   const [savingMerchant, setSavingMerchant] = useState(false)
@@ -712,6 +721,7 @@ export function SuperAdminConsole({
 
   async function loadConsole() {
     setLoading(true)
+    setTransferRailsLoaded(false)
     setError("")
     const results = await Promise.allSettled([
       getAdminSettings(),
@@ -757,7 +767,14 @@ export function SuperAdminConsole({
       suspenseResult,
       staffResult,
     ] = results
-    applyResult(settingsResult, "Settings", setSettings)
+    applyResult(settingsResult, "Settings", (result) => {
+      setSettings(result)
+      setTransferRails({
+        instapayEnabled: result.instapayEnabled,
+        pesonetEnabled: result.pesonetEnabled,
+      })
+      setTransferRailsLoaded(true)
+    })
     applyResult(maintenanceModeResult, "Maintenance mode", (result) =>
       setMaintenanceMode(result.enabled),
     )
@@ -866,6 +883,28 @@ export function SuperAdminConsole({
       )
     } finally {
       setSavingSettings(false)
+    }
+  }
+
+  async function saveTransferRails(event: FormEvent) {
+    event.preventDefault()
+    setSavingTransferRails(true)
+    setError("")
+    setNotice("")
+    try {
+      const saved = await updateAdminTransferRails(transferRails)
+      setTransferRails(saved)
+      setSettings((current) => ({ ...current, ...saved }))
+      setNotice("Transfer rail settings saved.")
+      await refreshAuditEvents()
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Could not save transfer rail settings.",
+      )
+    } finally {
+      setSavingTransferRails(false)
     }
   }
 
@@ -2933,6 +2972,64 @@ export function SuperAdminConsole({
             )}
             {activePage === "settings" && (
               <>
+              {session.role === "super_admin" && (
+                <section className="admin-card">
+                  <div className="admin-card-heading">
+                    <span className="setting-icon">
+                      <Settings size={19} />
+                    </span>
+                    <div>
+                      <h2>Bank transfer rails</h2>
+                      <p>
+                        Disabled rails become unavailable for new transfers and
+                        are rejected by the server, including refund transfers.
+                      </p>
+                    </div>
+                  </div>
+                  <form onSubmit={saveTransferRails}>
+                    <label className="admin-rail-toggle">
+                      <input
+                        type="checkbox"
+                        checked={transferRails.instapayEnabled}
+                        disabled={!transferRailsLoaded || savingTransferRails}
+                        onChange={(event) =>
+                          setTransferRails((current) => ({
+                            ...current,
+                            instapayEnabled: event.target.checked,
+                          }))
+                        }
+                      />
+                      <span>
+                        InstaPay
+                        <small>
+                          Enable real-time bank transfers and QR Ph merchant
+                          payments.
+                        </small>
+                      </span>
+                    </label>
+                    <label className="admin-rail-toggle">
+                      <input
+                        type="checkbox"
+                        checked={transferRails.pesonetEnabled}
+                        disabled={!transferRailsLoaded || savingTransferRails}
+                        onChange={(event) =>
+                          setTransferRails((current) => ({
+                            ...current,
+                            pesonetEnabled: event.target.checked,
+                          }))
+                        }
+                      />
+                      <span>
+                        PESONet
+                        <small>Enable batch bank transfers.</small>
+                      </span>
+                    </label>
+                    <Button type="submit" disabled={!transferRailsLoaded || savingTransferRails}>
+                      {savingTransferRails ? "Saving…" : "Save transfer rails"}
+                    </Button>
+                  </form>
+                </section>
+              )}
               <section className="admin-card">
                 <div className="admin-card-heading">
                   <span className="setting-icon">

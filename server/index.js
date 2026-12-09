@@ -643,6 +643,30 @@ const publicQrImageLimiter = rateLimit({
 })
 const institutionCache = new Map()
 let paymentInstitutionCache = null
+function transferRailSettingsFromValues(settings) {
+  return {
+    instapayEnabled:
+      settings.instapay_enabled === undefined ||
+      settings.instapay_enabled === "true",
+    pesonetEnabled:
+      settings.pesonet_enabled === undefined ||
+      settings.pesonet_enabled === "true",
+  }
+}
+
+async function getTransferRailSettings(database = pool) {
+  const result = await database.query(
+    `SELECT setting_key, setting_value FROM system_settings
+     WHERE setting_key = ANY($1)`,
+    [["instapay_enabled", "pesonet_enabled"]],
+  )
+  return transferRailSettingsFromValues(
+    Object.fromEntries(
+      result.rows.map((row) => [row.setting_key, row.setting_value]),
+    ),
+  )
+}
+
 function findInstitutionLogoUrl(value, depth = 0) {
   if (typeof value === "string") {
     if (value.startsWith("/") && !value.startsWith("//")) return value
@@ -7794,6 +7818,8 @@ app.get("/v1/admin/settings", async (_req, res) => {
         "usdt_network",
         "collection_fee_percent",
         "transfer_fee_fixed",
+        "instapay_enabled",
+        "pesonet_enabled",
       ],
     ],
   )
@@ -7803,6 +7829,7 @@ app.get("/v1/admin/settings", async (_req, res) => {
   const settings = Object.fromEntries(
     result.rows.map((row) => [row.setting_key, row.setting_value]),
   )
+  const transferRails = transferRailSettingsFromValues(settings)
   const rate =
     settings.krw_to_php_rate === undefined
       ? null
@@ -7841,6 +7868,7 @@ app.get("/v1/admin/settings", async (_req, res) => {
     usdtNetwork: settings.usdt_network || "",
     collectionFeePercent,
     transferFeeFixed,
+    ...transferRails,
     superAdminFeeWallet: feeWallet.rows[0].balance,
   })
 })
@@ -7923,6 +7951,7 @@ app.put("/v1/admin/settings", async (req, res) => {
         )
       }
     }
+    const transferRails = await getTransferRailSettings(client)
     await recordAdminAuditEvent(client, {
       eventKey: `settings:${randomUUID()}`,
       category: "Settings",
@@ -7943,7 +7972,54 @@ app.put("/v1/admin/settings", async (req, res) => {
       usdtNetwork,
       collectionFeePercent,
       transferFeeFixed,
+      ...transferRails,
       superAdminFeeWallet: feeWallet.rows[0].balance,
+    })
+  } catch (error) {
+    await client.query("ROLLBACK")
+    throw error
+  } finally {
+    client.release()
+  }
+})
+
+app.put("/v1/admin/transfer-rails", async (req, res) => {
+  const { instapayEnabled, pesonetEnabled } = req.body || {}
+  if (
+    typeof instapayEnabled !== "boolean" ||
+    typeof pesonetEnabled !== "boolean"
+  ) {
+    return res.status(400).json({
+      error: "Both transfer rails must be enabled or disabled with boolean values.",
+    })
+  }
+  const client = await pool.connect()
+  try {
+    await client.query("BEGIN")
+    for (const [key, value] of [
+      ["instapay_enabled", instapayEnabled],
+      ["pesonet_enabled", pesonetEnabled],
+    ]) {
+      await client.query(
+        `INSERT INTO system_settings (setting_key, setting_value)
+         VALUES ($1, $2)
+         ON CONFLICT (setting_key) DO UPDATE
+         SET setting_value = EXCLUDED.setting_value, updated_at = NOW()`,
+        [key, String(value)],
+      )
+    }
+    await recordAdminAuditEvent(client, {
+      eventKey: `transfer-rails:${randomUUID()}`,
+      category: "Settings",
+      action: "Transfer rails updated",
+      target: "Bank transfers",
+      actor: req.adminEmail,
+      summary: `InstaPay ${instapayEnabled ? "enabled" : "disabled"}; PESONet ${pesonetEnabled ? "enabled" : "disabled"}.`,
+    })
+    await client.query("COMMIT")
+    return res.set("Cache-Control", "no-store").json({
+      instapayEnabled,
+      pesonetEnabled,
     })
   } catch (error) {
     await client.query("ROLLBACK")
@@ -11950,9 +12026,20 @@ app.get("/v1/disbursement-institutions", async (req, res) => {
   const channel = req.query.channel
   if (channel && !["INSTAPAY", "PESONET"].includes(channel))
     return res.status(400).json({ error: "Unsupported transfer rail." })
+  const transferRails = await getTransferRailSettings()
   const cacheKey = channel || "all"
+  const applyTransferRails = (institutions) =>
+    institutions.map((institution) => ({
+      ...institution,
+      instapayEnabled:
+        transferRails.instapayEnabled && institution.instapayEnabled !== false,
+      pesonetEnabled:
+        transferRails.pesonetEnabled && institution.pesonetEnabled !== false,
+    }))
   const cached = institutionCache.get(cacheKey)
-  if (cached && cached.expiresAt > Date.now()) return res.json(cached.items)
+  if (cached && cached.expiresAt > Date.now()) {
+    return res.set("Cache-Control", "no-store").json(applyTransferRails(cached.items))
+  }
   try {
     const query = channel ? `?channel=${encodeURIComponent(channel)}` : ""
     const { data } = await swiftPayRequest(
@@ -11964,13 +12051,15 @@ app.get("/v1/disbursement-institutions", async (req, res) => {
       )
     const items = data.map((institution) => ({
       ...institution,
+      instapayEnabled: institution.instapayEnabled !== false,
+      pesonetEnabled: institution.pesonetEnabled !== false,
       logoUrl: getInstitutionLogoUrl(institution),
     }))
     institutionCache.set(cacheKey, {
       items,
       expiresAt: Date.now() + 6 * 60 * 60 * 1000,
     })
-    return res.json(items)
+    return res.set("Cache-Control", "no-store").json(applyTransferRails(items))
   } catch (error) {
     console.error("Institution lookup failed", error.status || "network error")
     return res
@@ -12433,8 +12522,15 @@ async function getRefundTransferDetails(paymentId, merchantEmail) {
     throw error
   }
 
+  const transferRails = await getTransferRailSettings()
   let channel = ""
   for (const candidate of ["INSTAPAY", "PESONET"]) {
+    if (
+      (candidate === "INSTAPAY" && !transferRails.instapayEnabled) ||
+      (candidate === "PESONET" && !transferRails.pesonetEnabled)
+    ) {
+      continue
+    }
     if (candidate === "INSTAPAY" && payment.amount > maxInstapayAmount) continue
     let cached = institutionCache.get(candidate)
     if (!cached || cached.expiresAt <= Date.now()) {
@@ -13258,6 +13354,16 @@ const handleDisbursement = async (req, res) => {
       status: outcomeUnknown ? "OUTCOME_UNKNOWN" : row.status,
       outcomeUnknown,
       message: row.error_message,
+    })
+  }
+
+  const transferRails = await getTransferRailSettings()
+  if (
+    (channel === "INSTAPAY" && !transferRails.instapayEnabled) ||
+    (channel === "PESONET" && !transferRails.pesonetEnabled)
+  ) {
+    return res.status(409).json({
+      error: `${channel === "INSTAPAY" ? "InstaPay" : "PESONet"} transfers are currently unavailable.`,
     })
   }
 

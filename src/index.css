@@ -1389,6 +1389,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .admin-card form label > small { display: block; margin-top: 6px; color: var(--muted); font-size: 8px; }
 .admin-card form input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; outline: 0; background: var(--surface-soft); font-size: 10px; }
 .admin-card form input:focus { border-color: #1b4f9c; box-shadow: 0 0 0 3px #e6eef8; }
+.admin-screen .admin-card form .admin-rail-toggle { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); cursor: pointer; }
+.admin-screen .admin-card form .admin-rail-toggle input { width: 20px; min-height: 20px; height: 20px; margin: 0; padding: 0; accent-color: #1b4f9c; flex: 0 0 auto; }
+.admin-screen .admin-card form .admin-rail-toggle > span { display: grid; gap: 4px; margin: 0; color: var(--ink); font-size: 14px !important; }
+.admin-screen .admin-card form .admin-rail-toggle small { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.5; }
 .admin-card form > .button { justify-self: start; }
 .admin-wallet-select { display: block; margin-bottom: 12px; }
 .admin-wallet-select > span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 9px; font-weight: 700; }

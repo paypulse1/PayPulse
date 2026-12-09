@@ -268,6 +268,8 @@ export type AdminSettings = {
   usdtNetwork: string
   collectionFeePercent: number
   transferFeeFixed: number
+  instapayEnabled: boolean
+  pesonetEnabled: boolean
   agreementProviderName: string
   agreementProviderAddress: string
   agreementProviderRegistration: string
@@ -2429,6 +2431,15 @@ export async function updateAdminSettings(
   return backendRequest<AdminSettings>("/v1/admin/settings", {
     method: "PUT",
     body: JSON.stringify(settings),
+  })
+}
+
+export async function updateAdminTransferRails(
+  rails: Pick<AdminSettings, "instapayEnabled" | "pesonetEnabled">,
+): Promise<Pick<AdminSettings, "instapayEnabled" | "pesonetEnabled">> {
+  return backendRequest("/v1/admin/transfer-rails", {
+    method: "PUT",
+    body: JSON.stringify(rails),
   })
 }
 

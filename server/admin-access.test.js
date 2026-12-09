@@ -96,4 +96,11 @@ describe("operations staff access", () => {
     canAdminAccess("auditor", "PUT", "/v1/admin/maintenance-mode"),
     ).toBe(false)
   })
+
+  it("allows only super admins to change transfer rails", () => {
+    expect(canAdminAccess("super_admin", "PUT", "/v1/admin/transfer-rails")).toBe(true)
+    for (const role of ["finance", "compliance", "auditor"]) {
+      expect(canAdminAccess(role, "PUT", "/v1/admin/transfer-rails")).toBe(false)
+    }
+  })
 })
