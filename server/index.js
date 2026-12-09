@@ -76,7 +76,6 @@ import {
 import { createCustomerOtpEmail } from "./customer-otp-email.js"
 import {
   canAdminAccess,
-  isSameAdminIdentity,
   normalizeAdminEmail,
 } from "./admin-access.js"
 import { createAdminInvitationEmail } from "./admin-invitation-email.js"
@@ -4166,85 +4165,6 @@ async function issueAdminMfaChallenge(email, role, purpose) {
   }
 }
 
-async function prepareAdminApproval({
-  req,
-  res,
-  actionKey,
-  targetKey,
-  payload,
-}) {
-  const approvalRequestId =
-    typeof req.body?.approvalRequestId === "string"
-      ? req.body.approvalRequestId
-      : ""
-  if (!approvalRequestId) {
-    const requestId = randomUUID()
-    await pool.query(
-      `INSERT INTO admin_approval_requests
-         (id, action_key, target_key, payload, requested_by)
-       VALUES ($1, $2, $3, $4::jsonb, $5)`,
-      [
-        requestId,
-        actionKey,
-        targetKey,
-        JSON.stringify(payload),
-        req.adminEmail,
-      ],
-    )
-    return {
-      requestId,
-      response: res.status(202).json({
-        approvalRequired: true,
-        approvalRequestId: requestId,
-        status: "pending",
-      }),
-    }
-  }
-  const existing = await pool.query(
-    `SELECT id FROM admin_approval_requests
-     WHERE id = $1 AND action_key = $2 AND target_key = $3
-       AND payload = $4::jsonb
-       AND LOWER(BTRIM(requested_by)) = LOWER(BTRIM($5))
-       AND status = 'approved'
-       AND LOWER(BTRIM(COALESCE(approved_by, ''))) <>
-           LOWER(BTRIM($5))`,
-    [
-      approvalRequestId,
-      actionKey,
-      targetKey,
-      JSON.stringify(payload),
-      req.adminEmail,
-    ],
-  )
-  if (!existing.rowCount) {
-    return {
-      error: res.status(409).json({
-        error:
-          "A different authorized staff member must approve this exact action before it can proceed.",
-      }),
-    }
-  }
-  return { requestId: approvalRequestId }
-}
-
-async function consumeAdminApproval(
-  client,
-  { requestId, actionKey, targetKey, payload, actor },
-) {
-  const consumed = await client.query(
-    `UPDATE admin_approval_requests
-     SET status = 'consumed', consumed_at = NOW()
-     WHERE id = $1 AND action_key = $2 AND target_key = $3
-       AND payload = $4::jsonb
-       AND LOWER(BTRIM(COALESCE(approved_by, ''))) <>
-           LOWER(BTRIM($5))
-       AND status = 'approved'
-     RETURNING id`,
-    [requestId, actionKey, targetKey, JSON.stringify(payload), actor],
-  )
-  return consumed.rowCount === 1
-}
-
 function walletAdjustmentJournalLines(amountMinor, payableAccount) {
   const amount = formatMinorUnits(amountMinor < 0n ? -amountMinor : amountMinor)
   return amountMinor > 0n
@@ -6299,7 +6219,7 @@ app.get("/v1/maintenance-status", async (_req, res) => {
 app.use("/v1/admin", requireAdminSession, requireAdminPermission)
 if (invoiceFeatures.api)
   app.use("/v1/admin/merchant-fee-invoices", createMerchantInvoiceAdminRouter({
-    pool, prepareAdminApproval, consumeAdminApproval, recordAdminAuditEvent,
+    pool, recordAdminAuditEvent,
   }))
 
 async function recordAdminAuditEvent(
@@ -6482,73 +6402,9 @@ app.get("/v1/admin/approval-requests", async (req, res) => {
 
 app.post(
   "/v1/admin/approval-requests/:id/:decision",
-  async (req, res) => {
-    const { id, decision } = req.params
-    if (
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        id,
-      ) ||
-      !["approve", "reject"].includes(decision)
-    ) {
-      return res.status(400).json({ error: "Choose a valid approval decision." })
-    }
-    const client = await pool.connect()
-    try {
-      await client.query("BEGIN")
-      const request = await client.query(
-        `SELECT requested_by, status FROM admin_approval_requests
-         WHERE id = $1 FOR UPDATE`,
-        [id],
-      )
-      if (!request.rowCount || request.rows[0].status !== "pending") {
-        await client.query("ROLLBACK")
-        return res.status(409).json({
-          error: "This approval request is no longer pending.",
-        })
-      }
-      if (
-        isSameAdminIdentity(
-          request.rows[0].requested_by,
-          req.adminEmail,
-        )
-      ) {
-        await client.query("ROLLBACK")
-        return res.status(403).json({
-          error: "The requester cannot approve or reject their own action.",
-        })
-      }
-      const nextStatus = decision === "approve" ? "approved" : "rejected"
-      const review = await client.query(
-        `UPDATE admin_approval_requests
-         SET status = $2, approved_by = $3, reviewed_at = NOW()
-         WHERE id = $1
-           AND LOWER(BTRIM(requested_by)) <> LOWER(BTRIM($3))`,
-        [id, nextStatus, req.adminEmail],
-      )
-      if (!review.rowCount) {
-        await client.query("ROLLBACK")
-        return res.status(403).json({
-          error: "The requester cannot approve or reject their own action.",
-        })
-      }
-      await recordAdminAuditEvent(client, {
-        eventKey: `admin-approval:${id}:${decision}`,
-        category: "Operations approval",
-        action: `Sensitive action ${nextStatus}`,
-        target: id,
-        actor: req.adminEmail,
-        summary: `Request by ${request.rows[0].requested_by}`,
-      })
-      await client.query("COMMIT")
-      return res.json({ id, status: nextStatus, reviewedBy: req.adminEmail })
-    } catch (error) {
-      await client.query("ROLLBACK")
-      console.error("Operations approval decision failed", error)
-      return res.status(500).json({ error: "Approval decision failed." })
-    } finally {
-      client.release()
-    }
-  },
+  (_req, res) => res.status(410).json({
+    error: "Dual approval is no longer used. Submit the action directly.",
+  }),
 )
 
 app.get("/v1/admin/reconciliation/cases", async (_req, res) => {
@@ -6931,20 +6787,6 @@ app.post(
         .status(400)
         .json({ error: "Enter a rejection reason (1–500 characters)." })
     }
-    const approvalPayload = {
-      decision,
-      transactionId: decision === "completed" ? transactionId : "",
-      reason: decision === "rejected" ? reason : "",
-    }
-    const approval = await prepareAdminApproval({
-      req,
-      res,
-      actionKey: "crypto_withdrawal_decision",
-      targetKey: id,
-      payload: approvalPayload,
-    })
-    if (approval.response || approval.error) return approval.response || approval.error
-
     const client = await pool.connect()
     try {
       await client.query("BEGIN")
@@ -6962,19 +6804,6 @@ app.post(
         await client.query("ROLLBACK")
         return res.status(409).json({
           error: "This crypto withdrawal request has already been reviewed.",
-        })
-      }
-      const approvalConsumed = await consumeAdminApproval(client, {
-        requestId: approval.requestId,
-        actionKey: "crypto_withdrawal_decision",
-        targetKey: id,
-        payload: approvalPayload,
-        actor: req.adminEmail,
-      })
-      if (!approvalConsumed) {
-        await client.query("ROLLBACK")
-        return res.status(409).json({
-          error: "The approved action has already been used or is no longer valid.",
         })
       }
       const nextStatus = decision === "completed" ? "COMPLETED" : "REJECTED"
@@ -7699,15 +7528,6 @@ app.post("/v1/admin/payment-links/:id/mark-paid", async (req, res) => {
         "Enter 10–500 characters of independent payment verification details.",
     })
   }
-  const approval = await prepareAdminApproval({
-    req,
-    res,
-    actionKey: "manual_payment_confirmation",
-    targetKey: paymentId,
-    payload: { verificationNote },
-  })
-  if (approval.response || approval.error) return approval.response || approval.error
-
   const client = await pool.connect()
   let payment
   try {
@@ -7737,20 +7557,6 @@ app.post("/v1/admin/payment-links/:id/mark-paid", async (req, res) => {
         .status(409)
         .json({ error: "Only pending payments can be manually confirmed." })
     }
-    const approvalConsumed = await consumeAdminApproval(client, {
-      requestId: approval.requestId,
-      actionKey: "manual_payment_confirmation",
-      targetKey: paymentId,
-      payload: { verificationNote },
-      actor: req.adminEmail,
-    })
-    if (!approvalConsumed) {
-      await client.query("ROLLBACK")
-      return res.status(409).json({
-        error: "The approved action has already been used or is no longer valid.",
-      })
-    }
-
     const updated = await client.query(
       `UPDATE payment_links
        SET status = 'MANUALLY_PAID', manually_paid_by = $1,
@@ -8512,18 +8318,6 @@ app.post("/v1/admin/merchants/:email/wallet/adjustments", async (req, res) => {
       .status(400)
       .json({ error: "Enter an adjustment reason of 1–250 characters." })
   }
-  const approvalPayload = {
-    amount: formatMinorUnits(amountMinor),
-    reason,
-  }
-  const approval = await prepareAdminApproval({
-    req,
-    res,
-    actionKey: "merchant_wallet_adjustment",
-    targetKey: email,
-    payload: approvalPayload,
-  })
-  if (approval.response || approval.error) return approval.response || approval.error
   const client = await pool.connect()
   try {
     await client.query("BEGIN")
@@ -8571,19 +8365,6 @@ app.post("/v1/admin/merchants/:email/wallet/adjustments", async (req, res) => {
       return res.status(409).json({
         error:
           "This adjustment would reduce the merchant wallet below pending transfers.",
-      })
-    }
-    const approvalConsumed = await consumeAdminApproval(client, {
-      requestId: approval.requestId,
-      actionKey: "merchant_wallet_adjustment",
-      targetKey: email,
-      payload: approvalPayload,
-      actor: req.adminEmail,
-    })
-    if (!approvalConsumed) {
-      await client.query("ROLLBACK")
-      return res.status(409).json({
-        error: "The approved action has already been used or is no longer valid.",
       })
     }
     const adjustmentId = randomUUID()
@@ -8654,18 +8435,6 @@ app.post("/v1/admin/internal-wallets/:email/adjustments", async (req, res) => {
       .status(400)
       .json({ error: "Enter an adjustment reason of 1–250 characters." })
   }
-  const approvalPayload = {
-    amount: formatMinorUnits(amountMinor),
-    reason,
-  }
-  const approval = await prepareAdminApproval({
-    req,
-    res,
-    actionKey: "internal_wallet_adjustment",
-    targetKey: email,
-    payload: approvalPayload,
-  })
-  if (approval.response || approval.error) return approval.response || approval.error
   const client = await pool.connect()
   try {
     await client.query("BEGIN")
@@ -8693,19 +8462,6 @@ app.post("/v1/admin/internal-wallets/:email/adjustments", async (req, res) => {
       return res.status(409).json({
         error:
           "This adjustment would reduce the floating balance below pending transfer requests.",
-      })
-    }
-    const approvalConsumed = await consumeAdminApproval(client, {
-      requestId: approval.requestId,
-      actionKey: "internal_wallet_adjustment",
-      targetKey: email,
-      payload: approvalPayload,
-      actor: req.adminEmail,
-    })
-    if (!approvalConsumed) {
-      await client.query("ROLLBACK")
-      return res.status(409).json({
-        error: "The approved action has already been used or is no longer valid.",
       })
     }
     const adjustmentId = randomUUID()
@@ -8803,20 +8559,6 @@ app.post(
         .status(400)
         .json({ error: "Payout notes must be no longer than 500 characters." })
     }
-    const approvalPayload = {
-      decision,
-      failureReason: decision === "failed" ? failureReason : "",
-      payoutReference: decision === "successful" ? payoutReference : "",
-      payoutNote: decision === "successful" ? payoutNote : "",
-    }
-    const approval = await prepareAdminApproval({
-      req,
-      res,
-      actionKey: "floating_transfer_decision",
-      targetKey: id,
-      payload: approvalPayload,
-    })
-    if (approval.response || approval.error) return approval.response || approval.error
     const client = await pool.connect()
     try {
       await client.query("BEGIN")
@@ -8844,19 +8586,6 @@ app.post(
         return res
           .status(409)
           .json({ error: "This transfer request has already been reviewed." })
-      }
-      const approvalConsumed = await consumeAdminApproval(client, {
-        requestId: approval.requestId,
-        actionKey: "floating_transfer_decision",
-        targetKey: id,
-        payload: approvalPayload,
-        actor: req.adminEmail,
-      })
-      if (!approvalConsumed) {
-        await client.query("ROLLBACK")
-        return res.status(409).json({
-          error: "The approved action has already been used or is no longer valid.",
-        })
       }
       const nextStatus = decision === "successful" ? "SUCCESSFUL" : "FAILED"
       if (nextStatus === "SUCCESSFUL") {

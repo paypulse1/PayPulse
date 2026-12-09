@@ -22,7 +22,6 @@ import {
 import {
   getAdminAuditEvents,
   getPaymentEnvironment,
-  getAdminApprovalRequests,
   getAdminReconciliationCases,
   getAdminSuspenseItems,
   claimAdminSuspenseItem,
@@ -31,7 +30,6 @@ import {
   getAdminStaff,
   disableAdminStaff,
   runAdminSwiftPayReconciliation,
-  reviewAdminApprovalRequest,
   uploadAdminBankCsv,
   createAdminInternalWalletAdjustment,
   createAdminMerchantWalletAdjustment,
@@ -65,7 +63,6 @@ import {
   type AdminInternalWalletSummary,
   type AdminMerchantWallet,
   type AdminAuditEvent,
-  type AdminApprovalRequest,
   type AdminStaffMember,
   type AdminReconciliationCase,
   type AdminSuspenseItem,
@@ -94,7 +91,6 @@ import MerchantAccountRow from "./super-admin/MerchantAccountRow"
 import {
   canActivateMerchant,
   getAdminRoleLabel,
-  isSameAdminIdentity,
   updateMerchantKybStatus,
   useAdminConsoleViewModel,
   type AdminPage,
@@ -155,9 +151,6 @@ export function SuperAdminConsole({
     useState<UsdtWithdrawalRequest[]>([])
   const [paymentLinks, setPaymentLinks] = useState<AdminPaymentLink[]>([])
   const [auditEvents, setAuditEvents] = useState<AdminAuditEvent[]>([])
-  const [approvalRequests, setApprovalRequests] = useState<
-    AdminApprovalRequest[]
-  >([])
   const [reconciliationCases, setReconciliationCases] = useState<
     AdminReconciliationCase[]
   >([])
@@ -282,7 +275,6 @@ export function SuperAdminConsole({
     paymentLinks,
     kybApplications,
     auditEvents,
-    approvalRequests,
     role: session.role,
     merchantSearch,
     merchantFilter,
@@ -305,59 +297,6 @@ export function SuperAdminConsole({
           ? `Action saved, but audit history could not be refreshed: ${requestError.message}`
           : "Action saved, but audit history could not be refreshed.",
       )
-    }
-  }
-
-  async function refreshApprovalRequests() {
-    setApprovalRequests(await getAdminApprovalRequests("pending"))
-  }
-
-  async function showApprovalPending(approvalRequestId: string) {
-    setActivePage("approvals")
-    setNotice(
-      `Action submitted for dual approval (${approvalRequestId}). A different staff member must approve it before you retry the action.`,
-    )
-    try {
-      await refreshApprovalRequests()
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? `The approval was submitted, but the queue could not be refreshed: ${requestError.message}`
-          : "The approval was submitted, but the queue could not be refreshed.",
-      )
-    }
-  }
-
-  async function decideApproval(
-    request: AdminApprovalRequest,
-    decision: "approve" | "reject",
-  ) {
-    if (isSameAdminIdentity(request.requestedBy, session.email)) {
-      setError("You cannot review your own approval request.")
-      return
-    }
-    setReviewingRequestId(request.id)
-    setError("")
-    setNotice("")
-    try {
-      await reviewAdminApprovalRequest(request.id, decision)
-      setApprovalRequests((current) =>
-        current.filter((item) => item.id !== request.id),
-      )
-      setNotice(
-        decision === "approve"
-          ? "Approval recorded. The requester can now retry the exact action."
-          : "The sensitive action was rejected.",
-      )
-      await refreshAuditEvents()
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not review this approval request.",
-      )
-    } finally {
-      setReviewingRequestId("")
     }
   }
 
@@ -603,21 +542,7 @@ export function SuperAdminConsole({
       addRequests(filteredTransferRequests)
       addCryptoWithdrawalRequests(filteredCryptoWithdrawalRequests)
     } else if (activePage === "audit") addAudit(filteredAuditEvents)
-    else if (activePage === "approvals") {
-      rows.push(
-        ...approvalRequests.map((request) => ({
-          section: "Sensitive action approval",
-          record: request.id,
-          merchant: request.targetKey,
-          status: request.status,
-          amount: "",
-          currency: "",
-          date: request.requestedAt,
-          actor: request.requestedBy,
-          summary: request.actionKey,
-        })),
-      )
-    } else if (activePage === "reconciliation") {
+    else if (activePage === "reconciliation") {
       rows.push(
         ...reconciliationCases.map((item) => ({
           section: `${item.sourceType} reconciliation`,
@@ -733,7 +658,6 @@ export function SuperAdminConsole({
       getAdminPaymentLinks(),
       getAdminKybApplications(),
       getAdminAuditEvents(),
-      getAdminApprovalRequests("pending"),
       getAdminReconciliationCases(),
       getAdminSuspenseItems(),
       session.role === "super_admin" ? getAdminStaff() : Promise.resolve([]),
@@ -762,7 +686,6 @@ export function SuperAdminConsole({
       paymentLinksResult,
       kybResult,
       auditResult,
-      approvalResult,
       reconciliationResult,
       suspenseResult,
       staffResult,
@@ -796,7 +719,6 @@ export function SuperAdminConsole({
     applyResult(paymentLinksResult, "payment links", setPaymentLinks)
     applyResult(kybResult, "KYB", setKybApplications)
     applyResult(auditResult, "audit history", setAuditEvents)
-    applyResult(approvalResult, "approval requests", setApprovalRequests)
     applyResult(
       reconciliationResult,
       "reconciliation cases",
@@ -1251,31 +1173,27 @@ export function SuperAdminConsole({
     setError("")
     setNotice("")
     try {
-      const adjustment = await createAdminInternalWalletAdjustment(selectedWalletEmail, {
+      await createAdminInternalWalletAdjustment(selectedWalletEmail, {
         amount: Number(adjustmentAmount),
         reason: adjustmentReason,
       })
-      if ("approvalRequired" in adjustment) {
-        await showApprovalPending(adjustment.approvalRequestId)
-        return
-      }
       setAdjustmentAmount("")
       setAdjustmentReason("")
+      setNotice(
+        "Floating-balance adjustment recorded. Pending transfer requests remain reserved.",
+      )
       const [wallet, wallets] = await Promise.all([
         getAdminInternalWallet(selectedWalletEmail),
         getAdminInternalWallets(),
       ])
       setSelectedWallet(wallet)
       setInternalWallets(wallets)
-      setNotice(
-        "Floating-balance adjustment recorded. Pending transfer requests remain reserved.",
-      )
       await refreshAuditEvents()
     } catch (requestError) {
       setError(
-        requestError instanceof Error
+        `${requestError instanceof Error
           ? requestError.message
-          : "Could not record internal adjustment.",
+          : "Could not record internal adjustment."} Check the wallet and audit history before retrying; the adjustment may have been recorded.`,
       )
     } finally {
       setSavingAdjustment(false)
@@ -1296,10 +1214,6 @@ export function SuperAdminConsole({
           reason: merchantAdjustmentReason,
         },
       )
-      if ("approvalRequired" in adjustment) {
-        await showApprovalPending(adjustment.approvalRequestId)
-        return
-      }
       setMerchantAdjustmentAmount("")
       setMerchantAdjustmentReason("")
       setMerchantWallet((current) =>
@@ -1323,9 +1237,9 @@ export function SuperAdminConsole({
       await refreshAuditEvents()
     } catch (requestError) {
       setError(
-        requestError instanceof Error
+        `${requestError instanceof Error
           ? requestError.message
-          : "Could not record merchant wallet adjustment.",
+          : "Could not record merchant wallet adjustment."} Check the wallet and audit history before retrying; the adjustment may have been recorded.`,
       )
     } finally {
       setSavingMerchantAdjustment(false)
@@ -1359,10 +1273,6 @@ export function SuperAdminConsole({
           ? { reason }
           : { payoutReference: payoutRef, payoutNote: payoutNote.trim() },
       )
-      if ("approvalRequired" in reviewed) {
-        await showApprovalPending(reviewed.approvalRequestId)
-        return
-      }
       setTransferRequests((current) =>
         current.map((item) => (item.id === reviewed.id ? reviewed : item)),
       )
@@ -1429,10 +1339,6 @@ export function SuperAdminConsole({
         decision,
         decision === "completed" ? { transactionId } : { reason },
       )
-      if ("approvalRequired" in reviewed) {
-        await showApprovalPending(reviewed.approvalRequestId)
-        return
-      }
       setCryptoWithdrawalRequests((current) =>
         current.map((item) => (item.id === reviewed.id ? reviewed : item)),
       )
@@ -1481,10 +1387,6 @@ export function SuperAdminConsole({
         payment.id,
         verificationNote,
       )
-      if ("approvalRequired" in updated) {
-        await showApprovalPending(updated.approvalRequestId)
-        return
-      }
       setPaymentLinks((current) =>
         current.map((item) => (item.id === payment.id ? updated : item)),
       )
@@ -2888,87 +2790,6 @@ export function SuperAdminConsole({
                   )}
                 </section>
               </>
-            )}
-            {activePage === "approvals" && (
-              <section className="admin-card">
-                <div className="admin-card-heading">
-                  <span className="setting-icon">
-                    <ShieldCheck size={19} />
-                  </span>
-                  <div>
-                    <h2>Pending sensitive actions</h2>
-                    <p>
-                      Approval authorizes but does not execute the action. The
-                      requester must retry the exact action after approval; a
-                      different staff member must review it.
-                    </p>
-                  </div>
-                </div>
-                {!approvalRequests.length ? (
-                  <p className="admin-empty">No pending approvals.</p>
-                ) : (
-                  <div className="admin-adjustment-list">
-                    {approvalRequests.map((request) => (
-                      <article className="admin-adjustment-row" key={request.id}>
-                        <div>
-                          <strong>
-                            {request.actionKey.replace(/_/g, " ")}
-                          </strong>
-                          <small>
-                            Requested by {request.requestedBy} ·{" "}
-                            {new Date(request.requestedAt).toLocaleString()}
-                          </small>
-                          <small>Target: {request.targetKey}</small>
-                          {isSameAdminIdentity(request.requestedBy, session.email) && (
-                            <small>
-                              You submitted this request. Another staff member
-                              must approve or reject it.
-                            </small>
-                          )}
-                          <pre
-                            className="admin-approval-payload"
-                            style={{
-                              whiteSpace: "pre-wrap",
-                              overflowWrap: "anywhere",
-                            }}
-                          >
-                            {JSON.stringify(request.payload, null, 2)}
-                          </pre>
-                        </div>
-                        <div className="admin-header-actions">
-                          <Button
-                            type="button"
-                            disabled={
-                              session.role === "auditor" ||
-                              isSameAdminIdentity(request.requestedBy, session.email) ||
-                              reviewingRequestId === request.id
-                            }
-                            onClick={() =>
-                              void decideApproval(request, "approve")
-                            }
-                          >
-                            Approve
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            disabled={
-                              session.role === "auditor" ||
-                              isSameAdminIdentity(request.requestedBy, session.email) ||
-                              reviewingRequestId === request.id
-                            }
-                            onClick={() =>
-                              void decideApproval(request, "reject")
-                            }
-                          >
-                            Reject
-                          </Button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </section>
             )}
             {activePage === "settings" && (
               <>

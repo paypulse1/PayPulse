@@ -115,13 +115,14 @@ export const merchantInvoiceSchema = `
     decision TEXT NOT NULL CHECK (decision IN ('accepted', 'retry')),
     evidence TEXT NOT NULL CHECK (LENGTH(BTRIM(evidence)) BETWEEN 10 AND 500),
     actor TEXT NOT NULL,
-    approval_request_id UUID NOT NULL UNIQUE,
+    approval_request_id UUID UNIQUE,
     delivery_generation INTEGER NOT NULL,
     delivery_payload JSONB,
     first_attempt_at TIMESTAMPTZ,
     last_error TEXT,
     reviewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+  ALTER TABLE merchant_fee_invoice_email_reviews ALTER COLUMN approval_request_id DROP NOT NULL;
   CREATE OR REPLACE FUNCTION prevent_merchant_invoice_email_review_change()
   RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN

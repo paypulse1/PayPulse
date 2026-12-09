@@ -2110,19 +2110,6 @@ export async function setAdminMaintenanceMode(
   )
 }
 
-export type AdminApprovalRequest = {
-  id: string
-  actionKey: string
-  targetKey: string
-  payload: Record<string, unknown>
-  requestedBy: string
-  approvedBy: string | null
-  status: "pending" | "approved" | "rejected" | "consumed"
-  requestedAt: string
-  reviewedAt: string | null
-  consumedAt: string | null
-}
-
 export type AdminStaffMember = {
   email: string
   role: "super_admin" | "finance" | "compliance" | "auditor"
@@ -2175,67 +2162,14 @@ export type AdminSuspenseItem = {
   }[]
 }
 
-export type AdminApprovalRequired = {
-  approvalRequired: true
-  approvalRequestId: string
-  status: "pending"
-}
-
-export type AdminActionResult<T> = T | AdminApprovalRequired
-
-async function submitAdminApprovalAction<T>(
-  actionKey: string,
-  targetKey: string,
+async function submitAdminAction<T>(
   path: string,
   input: Record<string, unknown>,
-): Promise<AdminActionResult<T>> {
-  const sessionEmail = getSession()?.email || "unknown"
-  const storageKey = `drpay_admin_approval_${sessionEmail}_${actionKey}_${targetKey}`
-  const inputFingerprint = JSON.stringify(input)
-  let approvalRequestId: string | undefined
-  const storedValue = readStorageItem("session", storageKey)
-  if (storedValue) {
-    try {
-      const stored = JSON.parse(storedValue) as {
-        approvalRequestId?: string
-        inputFingerprint?: string
-      }
-      if (stored.inputFingerprint === inputFingerprint) {
-        approvalRequestId = stored.approvalRequestId
-      } else {
-        removeStorageItem("session", storageKey)
-      }
-    } catch {
-      removeStorageItem("session", storageKey)
-    }
-  }
-  const result = await backendRequest<T | AdminApprovalRequired>(path, {
+): Promise<T> {
+  return backendRequest<T>(path, {
     method: "POST",
-    body: JSON.stringify({
-      ...input,
-      ...(approvalRequestId ? { approvalRequestId } : {}),
-    }),
+    body: JSON.stringify(input),
   })
-  if (
-    typeof result === "object" &&
-    result !== null &&
-    "approvalRequired" in result &&
-    result.approvalRequired === true &&
-    "approvalRequestId" in result &&
-    typeof result.approvalRequestId === "string"
-  ) {
-    writeStorageItem(
-      "session",
-      storageKey,
-      JSON.stringify({
-        approvalRequestId: result.approvalRequestId,
-        inputFingerprint,
-      }),
-    )
-    return result
-  }
-  removeStorageItem("session", storageKey)
-  return result
 }
 
 export async function resolveAdminInvoiceEmail(
@@ -2244,9 +2178,7 @@ export async function resolveAdminInvoiceEmail(
   decision: "accepted" | "retry",
   evidence: string,
 ) {
-  return submitAdminApprovalAction<{ id: string; kind: string; status: string }>(
-    "merchant_invoice_email_review",
-    `${invoiceId}:${kind}`,
+  return submitAdminAction<{ id: string; kind: string; status: string }>(
     `/v1/admin/merchant-fee-invoices/${encodeURIComponent(invoiceId)}/emails/${kind}/resolve`,
     { decision, evidence },
   )
@@ -2254,25 +2186,6 @@ export async function resolveAdminInvoiceEmail(
 
 export async function getAdminAuditEvents(): Promise<AdminAuditEvent[]> {
   return backendRequest<AdminAuditEvent[]>("/v1/admin/audit")
-}
-
-export async function getAdminApprovalRequests(
-  status?: AdminApprovalRequest["status"],
-): Promise<AdminApprovalRequest[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : ""
-  return backendRequest<AdminApprovalRequest[]>(
-    `/v1/admin/approval-requests${query}`,
-  )
-}
-
-export async function reviewAdminApprovalRequest(
-  id: string,
-  decision: "approve" | "reject",
-): Promise<{ id: string; status: "approved" | "rejected"; reviewedBy: string }> {
-  return backendRequest(
-    `/v1/admin/approval-requests/${encodeURIComponent(id)}/${decision}`,
-    { method: "POST" },
-  )
 }
 
 export async function inviteAdminStaff(
@@ -2416,10 +2329,8 @@ export async function createAdminTaxInvoice(
 export async function markAdminPaymentLinkPaid(
   id: string,
   verificationNote: string,
-): Promise<AdminActionResult<AdminPaymentLink>> {
-  return submitAdminApprovalAction<AdminPaymentLink>(
-    "manual_payment_confirmation",
-    id,
+): Promise<AdminPaymentLink> {
+  return submitAdminAction<AdminPaymentLink>(
     `/v1/admin/payment-links/${encodeURIComponent(id)}/mark-paid`,
     { verificationNote },
   )
@@ -2539,10 +2450,8 @@ export async function reviewAdminUsdtWithdrawalRequest(
   id: string,
   decision: "completed" | "rejected",
   input: { transactionId?: string; reason?: string },
-): Promise<AdminActionResult<UsdtWithdrawalRequest>> {
-  return submitAdminApprovalAction<UsdtWithdrawalRequest>(
-    "crypto_withdrawal_decision",
-    id,
+): Promise<UsdtWithdrawalRequest> {
+  return submitAdminAction<UsdtWithdrawalRequest>(
     `/v1/admin/crypto/usdt-withdrawals/${encodeURIComponent(id)}/${decision}`,
     {
       transactionId: input.transactionId || "",
@@ -2576,10 +2485,8 @@ export async function getAdminMerchantWallet(
 export async function createAdminMerchantWalletAdjustment(
   email: string,
   input: { amount: number; reason: string },
-): Promise<AdminActionResult<AdminMerchantWalletTransaction>> {
-  return submitAdminApprovalAction<AdminMerchantWalletTransaction>(
-    "merchant_wallet_adjustment",
-    email.trim().toLowerCase(),
+): Promise<AdminMerchantWalletTransaction> {
+  return submitAdminAction<AdminMerchantWalletTransaction>(
     `/v1/admin/merchants/${encodeURIComponent(email)}/wallet/adjustments`,
     input,
   )
@@ -2599,10 +2506,8 @@ export async function reviewAdminFloatingTransferRequest(
     payoutReference?: string
     payoutNote?: string
   } = {},
-): Promise<AdminActionResult<FloatingTransferRequest>> {
-  return submitAdminApprovalAction<FloatingTransferRequest>(
-    "floating_transfer_decision",
-    id,
+): Promise<FloatingTransferRequest> {
+  return submitAdminAction<FloatingTransferRequest>(
     `/v1/admin/floating-transfer-requests/${encodeURIComponent(id)}/${decision}`,
     {
       reason: decision === "failed" ? input.reason || "" : "",
@@ -2616,10 +2521,8 @@ export async function reviewAdminFloatingTransferRequest(
 export async function createAdminInternalWalletAdjustment(
   email: string,
   input: { amount: number; reason: string },
-): Promise<AdminActionResult<InternalWalletAdjustment>> {
-  return submitAdminApprovalAction<InternalWalletAdjustment>(
-    "internal_wallet_adjustment",
-    email.trim().toLowerCase(),
+): Promise<InternalWalletAdjustment> {
+  return submitAdminAction<InternalWalletAdjustment>(
     `/v1/admin/internal-wallets/${encodeURIComponent(email)}/adjustments`,
     input,
   )

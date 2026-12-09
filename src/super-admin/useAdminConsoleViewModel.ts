@@ -8,7 +8,6 @@ import {
   ShieldCheck,
   Users,
   WalletCards,
-  CheckCheck,
   ListChecks,
   type LucideIcon,
 } from "lucide-react"
@@ -18,25 +17,14 @@ import type {
   AdminKybApplication,
   AdminMerchantAccount,
   AdminPaymentLink,
-  AdminApprovalRequest,
   FloatingTransferRequest,
   UsdtWithdrawalRequest,
   Session,
 } from "../lib/swiftpay"
 
-export type AdminPage = "overview" | "payments" | "merchants" | "kyb" | "ledger" | "requests" | "reconciliation" | "approvals" | "audit" | "settings"
+export type AdminPage = "overview" | "payments" | "merchants" | "kyb" | "ledger" | "requests" | "reconciliation" | "audit" | "settings"
 
 export type MerchantFilter = "all" | "pending" | "active" | "disabled"
-
-export function isSameAdminIdentity(
-  firstEmail: string | null | undefined,
-  secondEmail: string | null | undefined,
-) {
-  const normalize = (email: string | null | undefined) =>
-    typeof email === "string" ? email.trim().toLowerCase() : ""
-  const first = normalize(firstEmail)
-  return first.length > 0 && first === normalize(secondEmail)
-}
 
 export function getAdminRoleLabel(role: Session["role"] | undefined) {
   switch (role) {
@@ -89,12 +77,6 @@ export const ADMIN_PAGE_METADATA: Record<AdminPage, {
     title: "Withdrawal requests",
     description: "Review bank transfers and merchant USDT withdrawal requests.",
     exportLabel: "withdrawal requests",
-  },
-  approvals: {
-    title: "Dual-approval queue",
-    description:
-      "Review sensitive financial actions requested by another operations user.",
-    exportLabel: "approval requests",
   },
   reconciliation: {
     title: "Financial reconciliation",
@@ -158,7 +140,6 @@ export function useAdminConsoleViewModel({
   paymentLinks,
   kybApplications,
   auditEvents,
-  approvalRequests,
   role,
   merchantSearch,
   merchantFilter,
@@ -179,7 +160,6 @@ export function useAdminConsoleViewModel({
   paymentLinks: AdminPaymentLink[]
   kybApplications: AdminKybApplication[]
   auditEvents: AdminAuditEvent[]
-  approvalRequests: AdminApprovalRequest[]
   role: Session["role"]
   merchantSearch: string
   merchantFilter: MerchantFilter
@@ -241,9 +221,6 @@ export function useAdminConsoleViewModel({
   ).length
   const pendingWithdrawalCount =
     pendingTransferRequests.length + pendingCryptoWithdrawalRequests.length
-  const pendingApprovalCount = approvalRequests.filter(
-    (request) => request.status === "pending",
-  ).length
 
   const allAdminNavigationGroups: {
     label: string
@@ -292,12 +269,6 @@ export function useAdminConsoleViewModel({
     {
       label: "Oversight",
       items: [
-        {
-          page: "approvals",
-          label: "Dual approvals",
-          icon: CheckCheck,
-          pendingCount: pendingApprovalCount,
-        },
         { page: "audit", label: "Audit history", icon: Activity },
       ],
     },
@@ -315,7 +286,6 @@ export function useAdminConsoleViewModel({
       "ledger",
       "merchants",
       "kyb",
-      "approvals",
       "audit",
       "settings",
     ],
@@ -325,10 +295,9 @@ export function useAdminConsoleViewModel({
       "requests",
       "reconciliation",
       "ledger",
-      "approvals",
       "audit",
     ],
-    compliance: ["overview", "merchants", "kyb", "approvals", "audit"],
+    compliance: ["overview", "merchants", "kyb", "audit"],
     auditor: [
       "overview",
       "payments",
@@ -337,7 +306,6 @@ export function useAdminConsoleViewModel({
       "ledger",
       "merchants",
       "kyb",
-      "approvals",
       "audit",
     ],
   }

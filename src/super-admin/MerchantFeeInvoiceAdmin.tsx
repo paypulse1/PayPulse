@@ -47,16 +47,12 @@ export default function MerchantFeeInvoiceAdmin({ canResolve }: { canResolve: bo
     setMessage("")
     try {
       const result = await resolveAdminInvoiceEmail(review.id, review.kind, decision, evidence.trim())
-      if ("approvalRequired" in result) {
-        setMessage("A second staff member must approve this exact decision. After approval, submit it again without changing the evidence.")
-      } else {
-        const page = await getAdminMerchantFeeInvoices()
-        setItems(page.items)
-        setCursor(page.nextBefore)
-        setReview(null)
-        setEvidence("")
-        setMessage(result.status === "sent" ? "Provider acceptance recorded." : "A new delivery attempt was queued.")
-      }
+      setReview(null)
+      setEvidence("")
+      setMessage(result.status === "sent" ? "Provider acceptance recorded." : "A new delivery attempt was queued.")
+      const page = await getAdminMerchantFeeInvoices()
+      setItems(page.items)
+      setCursor(page.nextBefore)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not resolve the email review.")
     } finally {

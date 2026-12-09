@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-export function createMerchantInvoiceAdminRouter({ pool, prepareAdminApproval, consumeAdminApproval, recordAdminAuditEvent }) {
+export function createMerchantInvoiceAdminRouter({ pool, recordAdminAuditEvent }) {
   const router = Router()
   router.use((req, res, next) => {
     if (!["super_admin", "finance", "auditor"].includes(req.adminRole))
@@ -60,11 +60,7 @@ export function createMerchantInvoiceAdminRouter({ pool, prepareAdminApproval, c
     )
     if (!current.rowCount)
       return res.status(409).json({ error: "This email no longer requires manual review." })
-    const payload = { kind, decision, evidence, generation: current.rows[0].delivery_generation }
-    const actionKey = "merchant_invoice_email_review"
-    const targetKey = `${id}:${kind}`
-    const approval = await prepareAdminApproval({ req, res, actionKey, targetKey, payload })
-    if (approval.response || approval.error) return approval.response || approval.error
+    const generation = current.rows[0].delivery_generation
 
     const client = await pool.connect()
     try {
@@ -73,7 +69,7 @@ export function createMerchantInvoiceAdminRouter({ pool, prepareAdminApproval, c
         `SELECT * FROM ${table} WHERE invoice_id = $1 FOR UPDATE`, [id],
       )
       const row = selected.rows[0]
-      if (!row || !row.manual_review_at || row.sent_at || row.delivery_generation !== payload.generation ||
+      if (!row || !row.manual_review_at || row.sent_at || row.delivery_generation !== generation ||
           (kind === "overdue" && row.cancelled_at)) {
         await client.query("ROLLBACK")
         return res.status(409).json({ error: "This email review has changed. Refresh and investigate again." })
@@ -87,19 +83,13 @@ export function createMerchantInvoiceAdminRouter({ pool, prepareAdminApproval, c
           return res.status(409).json({ error: "A paid invoice cannot receive a new overdue notice." })
         }
       }
-      const consumed = await consumeAdminApproval(client, {
-        requestId: approval.requestId, actionKey, targetKey, payload, actor: req.adminEmail,
-      })
-      if (!consumed) {
-        await client.query("ROLLBACK")
-        return res.status(409).json({ error: "The approved action has already been used or is no longer valid." })
-      }
+      const reviewId = randomUUID()
       await client.query(
         `INSERT INTO merchant_fee_invoice_email_reviews
-          (id, invoice_id, kind, decision, evidence, actor, approval_request_id,
+          (id, invoice_id, kind, decision, evidence, actor,
            delivery_generation, delivery_payload, first_attempt_at, last_error)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [randomUUID(), id, kind, decision, evidence, req.adminEmail, approval.requestId,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [reviewId, id, kind, decision, evidence, req.adminEmail,
           row.delivery_generation, row.delivery_payload, row.first_attempt_at, row.last_error],
       )
       if (decision === "accepted") {
@@ -116,7 +106,7 @@ export function createMerchantInvoiceAdminRouter({ pool, prepareAdminApproval, c
         )
       }
       await recordAdminAuditEvent(client, {
-        eventKey: `merchant-invoice-email-review:${approval.requestId}`,
+        eventKey: `merchant-invoice-email-review:${reviewId}`,
         category: "Merchant invoice email",
         action: decision === "accepted" ? "Provider acceptance verified" : "Delivery retry authorized",
         target: id, actor: req.adminEmail, summary: `${kind}: ${evidence}`,

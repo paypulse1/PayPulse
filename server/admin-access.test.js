@@ -1,19 +1,14 @@
 import { describe, expect, it } from "vitest"
 import {
   canAdminAccess,
-  isSameAdminIdentity,
   normalizeAdminEmail,
 } from "./admin-access.js"
 
 describe("operations staff access", () => {
-  it("matches approval identities case-insensitively and without whitespace", () => {
+  it("normalizes administrator email addresses", () => {
     expect(normalizeAdminEmail("  Admin@Example.com ")).toBe(
       "admin@example.com",
     )
-    expect(
-      isSameAdminIdentity("Admin@Example.com", " admin@example.com "),
-    ).toBe(true)
-    expect(isSameAdminIdentity("", "admin@example.com")).toBe(false)
   })
 
   it("keeps the super admin unrestricted and auditors read-only", () => {

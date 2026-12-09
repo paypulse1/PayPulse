@@ -567,7 +567,7 @@ integration("merchant invoice store with PostgreSQL", () => {
       }
   })
 
-  it("requires approval to resolve an uncertain email and creates a new retry generation", async () => {
+  it("allows an authorized operator to resolve an uncertain email once and creates a new retry generation", async () => {
     await transaction((client) => client.query(
       "UPDATE merchant_fee_invoice_email_outbox SET next_attempt_at = NOW() + INTERVAL '1 day'",
     ))
@@ -579,8 +579,6 @@ integration("merchant invoice store with PostgreSQL", () => {
         delivery_payload = $2::jsonb WHERE invoice_id = $1`,
       [invoice.id, JSON.stringify({ to: [email], subject: "Previous attempt" })],
     ))
-    const approvalId = randomUUID()
-    let approved = false
     const scopedPool = {
       query: (sql, params) => transaction((client) => client.query(sql, params)),
       connect: async () => {
@@ -598,14 +596,6 @@ integration("merchant invoice store with PostgreSQL", () => {
     })
     app.use("/admin", createMerchantInvoiceAdminRouter({
       pool: scopedPool,
-      prepareAdminApproval: async ({ req, res }) => {
-        if (!req.body.approvalRequestId)
-          return { response: res.status(202).json({ approvalRequired: true, approvalRequestId: approvalId }) }
-        if (!approved || req.body.approvalRequestId !== approvalId)
-          return { error: res.status(409).json({ error: "Approval required" }) }
-        return { requestId: approvalId }
-      },
-      consumeAdminApproval: async () => approved,
       recordAdminAuditEvent: async () => {},
     }))
     const server = await new Promise((resolve) => {
@@ -620,11 +610,8 @@ integration("merchant invoice store with PostgreSQL", () => {
       const body = { decision: "retry", evidence: "Provider confirmed request was not accepted" }
       expect((await send("auditor", body)).status).toBe(403)
       expect((await send("finance", { ...body, evidence: "short" })).status).toBe(400)
-      expect((await send("finance", body)).status).toBe(202)
-      expect((await send("finance", { ...body, approvalRequestId: approvalId })).status).toBe(409)
-      approved = true
-      expect((await send("finance", { ...body, approvalRequestId: approvalId })).status).toBe(200)
-      expect((await send("finance", { ...body, approvalRequestId: approvalId })).status).toBe(409)
+      expect((await send("finance", body)).status).toBe(200)
+      expect((await send("finance", body)).status).toBe(409)
       const review = await transaction((client) => client.query(
         "SELECT decision, delivery_generation, last_error FROM merchant_fee_invoice_email_reviews WHERE invoice_id = $1", [invoice.id],
       ))
