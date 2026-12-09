@@ -165,6 +165,48 @@ test("redesigned transfer retains review, step-up approval and pending status", 
   await expectContained(page, dialog)
 })
 
+test("generic transfer 400 errors use a friendly message without hiding specific errors", async ({
+  page,
+}) => {
+  await signInAsMerchant(page)
+  await page.route("https://api.drp.test/v1/wallet/balance", (route) =>
+    route.fulfill({ json: {
+      balance: 10000, availableBalance: 10000, reservedBalance: 0,
+      cumulativeKrwCollections: 0, walletMode: "internal", paymentEnvironment: "sandbox",
+    } }),
+  )
+  await page.route("https://api.drp.test/v1/disbursement-institutions", (route) =>
+    route.fulfill({ json: [{ code: "TEST_BANK", name: "Test bank", instapayEnabled: true }] }),
+  )
+  await page.route("https://api.drp.test/v1/security/transfer/pin", (route) =>
+    route.fulfill({ json: { stepUpToken: "mock-step-up-token" } }),
+  )
+  let submissions = 0
+  await page.route("https://api.drp.test/v1/disbursements", (route) => {
+    submissions += 1
+    return route.fulfill({
+      status: 400,
+      json: submissions === 1 ? {} : { error: "Recipient account is invalid." },
+    })
+  })
+  await page.reload()
+  await page.getByRole("navigation", { name: "App navigation" })
+    .getByRole("button", { name: "Transfer", exact: true }).click()
+  await page.getByRole("button", { name: "New transfer", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Bank transfer" })
+  await dialog.getByLabel("Recipient full name").fill("Test recipient")
+  await dialog.getByLabel("Account number", { exact: true }).fill("1234567890")
+  await dialog.locator(".amount-field input").fill("100")
+  await dialog.getByRole("button", { name: "Review transfer", exact: true }).click()
+  await dialog.getByRole("button", { name: "Continue to MPIN" }).click()
+  await dialog.getByLabel("Four-digit MPIN").fill("1234")
+  await dialog.getByRole("button", { name: "Verify MPIN and send" }).click()
+  await expect(dialog.getByText("We cannot complete your request at this time. Please try again later.")).toBeVisible()
+  await expect(dialog.getByText("Request failed (400)")).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Verify MPIN and send" }).click()
+  await expect(dialog.getByText("Recipient account is invalid.")).toBeVisible()
+})
+
 test("an ambiguous transfer response keeps the original idempotency key", async ({
   page,
 }) => {

@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react"
 import {
+  ApiError,
   authorizeTransferWithPin,
   createTransfer,
   getPaymentEnvironment,
@@ -173,7 +174,13 @@ export function TransferSheet({
       onComplete()
     } catch (requestError) {
       const message =
-        requestError instanceof Error ? requestError.message : "Transfer failed"
+        requestError instanceof ApiError &&
+        requestError.status === 400 &&
+        requestError.message === "Request failed (400)"
+          ? "We cannot complete your request at this time. Please try again later."
+          : requestError instanceof Error
+            ? requestError.message
+            : "Transfer failed"
       setError(message)
     } finally {
       setBusy(false)
