@@ -8,6 +8,7 @@ import "./paypulse-auth-redesign.css"
 import "./paypulse-notifications.css"
 import "./paypulse-android-redesign.css"
 import "./paypulse-figma-theme.css"
+import "./super-admin/admin-console.css"
 import AppLoadingScreen from "./AppLoadingScreen"
 import {
   resolveAppLinkRoute,

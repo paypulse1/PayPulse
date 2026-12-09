@@ -1659,6 +1659,9 @@ export function SuperAdminConsole({
                 pendingPaymentCount={pendingPaymentCount}
                 pendingKybCount={pendingKybCount}
                 auditEventCount={auditEvents.length}
+                availablePages={adminNavigationGroups.flatMap((group) =>
+                  group.items.map((item) => item.page),
+                )}
                 onNavigate={setActivePage}
                 maintenanceMode={maintenanceMode}
                 canManageMaintenance={session.role === "super_admin"}
